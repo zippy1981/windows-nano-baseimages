@@ -67,6 +67,9 @@ RUN New-Item -ItemType Directory -Path C:\download, C:\out\php, C:\unpack | Out-
 
 FROM ${BASE_IMAGE}
 
+# The base image's user, stated here too (it is not an administrator). Trivy's DS-0002 reads only this file.
+USER ContainerUser
+
 COPY --from=download C:/out/php C:/php
 COPY --from=download C:/out/mysql C:/mysql
 COPY --from=download C:/out/helix C:/helix

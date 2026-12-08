@@ -114,10 +114,11 @@ jobs:
           echo "${RUNNER_TEMP}" >>"${GITHUB_PATH}"
 
       # HIGH and CRITICAL only, and only vulnerabilities with a fix. Misconfigurations are checked in Dockerfiles too.
+      # The table in the log says what failed; the SARIF one (which fails the job) feeds the Security tab.
       - name: Scan the tree
-        run: >-
-          trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
-          --format sarif --output trivy.sarif .
+        run: |
+          trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed --format table --exit-code 0 .
+          trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed --format sarif --output trivy.sarif --exit-code 1 .
 
       - name: Upload Trivy results
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
