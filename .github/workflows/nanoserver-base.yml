@@ -126,9 +126,12 @@ jobs:
         if: steps.current.outputs.skip != 'true'
         run: ./images/nanoserver-base-pwsh/smoke-test.ps1 -Image $env:PWSH_IMAGE
 
+      # Values reach the scripts through env, not by expression expansion into the script text (zizmor template-injection)
       - name: Image sizes
         if: steps.current.outputs.skip != 'true'
-        run: docker image ls nanoserver-base --format '{{.Repository}}:{{.Tag}} {{.Size}}' | Where-Object { $_ -like "*${{ github.sha }}*" }
+        env:
+          COMMIT: ${{ github.sha }}
+        run: docker image ls nanoserver-base --format '{{.Repository}}:{{.Tag}} {{.Size}}' | Where-Object { $_ -like "*$env:COMMIT*" }
 
       - name: Publish to Docker Hub
         # Only the images that were just tested, only from main (ADR 0008)
@@ -136,7 +139,9 @@ jobs:
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: ./scripts/Publish-Image.ps1 -Image $env:IMAGE -PwshImage $env:PWSH_IMAGE -Repository $env:REPOSITORY -WindowsVersion $env:WINDOWS_VERSION -BaseImage $env:NANOSERVER_IMAGE -Revision '${{ github.sha }}' -RepositoryUrl '${{ github.server_url }}/${{ github.repository }}'
+          REVISION: ${{ github.sha }}
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: ./scripts/Publish-Image.ps1 -Image $env:IMAGE -PwshImage $env:PWSH_IMAGE -Repository $env:REPOSITORY -WindowsVersion $env:WINDOWS_VERSION -BaseImage $env:NANOSERVER_IMAGE -Revision $env:REVISION -RepositoryUrl $env:REPOSITORY_URL
 
       - name: Cleanup
         if: always()
@@ -163,10 +168,11 @@ jobs:
         env:
           # A fine-grained token for zippy1981/windows-nano-demos only, with Contents: read and write
           GH_TOKEN: ${{ secrets.DEMOS_DISPATCH_TOKEN }}
+          REVISION: ${{ github.sha }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::notice::DEMOS_DISPATCH_TOKEN isn't set; windows-nano-demos picks up the new base at its next scheduled refresh"
             exit 0
           fi
           gh api repos/zippy1981/windows-nano-demos/dispatches -f event_type=nanoserver-base-published \
-            -f "client_payload[revision]=${{ github.sha }}"
+            -f "client_payload[revision]=${REVISION}"
