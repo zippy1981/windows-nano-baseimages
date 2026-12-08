@@ -2,3 +2,7 @@
 /out/
 # Per-host files Claude Code writes: settings, and the host-capabilities report and overrides
 .claude/*.local.json
+# npm ci of tools/markdownlint (the markdownlint check)
+node_modules/
+# SARIF the scan workflows write before uploading it to code scanning
+/*.sarif

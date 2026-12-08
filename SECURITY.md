@@ -1,0 +1,26 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Please report security problems privately, through GitHub's
+[private vulnerability reporting](https://github.com/zippy1981/windows-nano-baseimages/security/advisories/new),
+not in a public issue. That covers this repo's build scripts and workflows, the libarchive builds in its
+releases, and the `zippy1981/nanoserver-base` images on Docker Hub.
+
+A vulnerability in a tool the images ship unchanged (jq, yq, Microsoft Edit, PowerShell, or Windows itself)
+belongs with that project. Tell us too if the images need a new version.
+
+## What is supported
+
+Only the latest release of each kind (`vX.Y.Z` and `static-X.Y.Z`), and the current `ltsc2019`, `ltsc2022`
+and `ltsc2025` tags (with and without `-pwsh`), get fixes. Older tags aren't rebuilt.
+
+## How this repo is scanned
+
+[ADR 0014](docs/adr/0014-scan-source-binaries-and-images.md) describes the scans and what each one blocks.
+In short:
+
+- The source: CodeQL and zizmor audit the workflows, gitleaks searches the history for secrets, and
+  OpenSSF Scorecard rates the repo's practices.
+
+Results are in the repo's code scanning alerts.
