@@ -98,10 +98,14 @@ jobs:
         env:
           REF: ${{ steps.image.outputs.ref }}
         run: |
-          mkdir -p sbom
-          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "${PWD}/sbom:/out" \
-            "${SYFT_IMAGE}" "registry:${REF}" --platform windows/amd64 --quiet \
+          # Syft runs as the runner user and unpacks the image's layers into /tmp, which its image doesn't let that
+          # user write, so a host folder on the runner's disk stands in
+          mkdir -p sbom "${RUNNER_TEMP}/syft-tmp"
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "${RUNNER_TEMP}/syft-tmp:/tmp" \
+            --volume "${PWD}/sbom:/out" \
+            "${SYFT_IMAGE}" "registry:${REF}" --platform windows/amd64 \
             --output "cyclonedx-json=/out/${TAG}.cdx.json"
+          rm -rf "${RUNNER_TEMP}/syft-tmp"
 
       # A component is this repo's if Syft found it in any of this repo's layers. Entries with no location are plain
       # file listings, not packages, and are dropped.
