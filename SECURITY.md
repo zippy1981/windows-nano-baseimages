@@ -24,5 +24,9 @@ In short:
 
 - The source: CodeQL and zizmor audit the workflows, gitleaks searches the history for secrets, and
   OpenSSF Scorecard rates the repo's practices.
+- The binaries: every libarchive build checks each executable and DLL for ASLR and DEP, and scans an SBOM
+  of each package for known vulnerabilities before anything is released. The SBOMs are published with the
+  releases. The tools the images download (jq, yq, Microsoft Edit, PowerShell and the libarchive release)
+  are checked the same way, weekly and whenever a pin changes.
 
 Results are in the repo's code scanning alerts.

@@ -5,8 +5,11 @@
 #   static-X.Y.Z  libarchive-X.Y.Z-windows-x64-static-tools.zip
 # Existing releases get their assets replaced, never duplicated.
 #
-# A push that changes the build (the build and test scripts, the keys or this workflow) runs a test build
-# of TEST_VERSION with the same build and tests, and publishes nothing.
+# A push that changes the build (the build, test and scan scripts, the keys or this workflow) runs a test
+# build of TEST_VERSION with the same build, tests and scans, and publishes nothing.
+#
+# The scan job checks every executable for ASLR and DEP, and scans an SBOM of each package with Grype
+# (docs/adr/0013); its SBOMs are published with the zips.
 #
 # This workflow never builds MXE. It pulls ghcr.io/<owner>/mxe-libarchive:tree-<git tree hash of mxe/>,
 # the newest image mxe-image.yml built from the mxe/ in this checkout (docs/adr/0011). mxe-image.yml
@@ -44,6 +47,9 @@ on:
       - scripts/mxe-image-tag.sh
       - mxe/**
       - scripts/Test-LibarchivePackage.ps1
+      - scripts/Test-PeHardening.ps1
+      - scripts/New-LibarchiveSbom.ps1
+      - scripts/scan-sbom.sh
       - .github/workflows/build-libarchive.yml
 
 permissions: {}
@@ -233,8 +239,83 @@ jobs:
           if (-not $nanoArgs.Count) { Write-Output "::warning::Docker or $env:NANO is not available; skipping the Nano Server check." }
           ./scripts/Test-LibarchivePackage.ps1 -PackagePath $zip -ExpectedVersion $env:VERSION -WorkDirectory $env:RUNNER_TEMP @nanoArgs
 
+  # Exploit mitigations and known vulnerabilities in what the build made (docs/adr/0013). Every .exe and .dll must have
+  # ASLR and DEP. The static tools, which the images ship, can't be released with a vulnerability that has a fix and is
+  # high or critical; the full packages' findings are reported. Runs alongside the smoke tests; release waits for both.
+  scan:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Upload the findings to code scanning
+      security-events: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libarchive-${{ env.VERSION }}
+          path: out
+
+      - name: Unpack the packages
+        run: |
+          for p in static shared static-tools; do
+            unzip -q "out/libarchive-${VERSION}-windows-x64-${p}.zip" -d "${RUNNER_TEMP}/scan/${p}"
+          done
+
+      - name: Check exploit mitigations
+        shell: pwsh
+        run: |
+          $r = ./scripts/Test-PeHardening.ps1 -Path "$env:RUNNER_TEMP/scan"
+          $r | Format-Table Name, Kind, DynamicBase, Relocations, HighEntropyVA, NxCompat, ControlFlowGuard -AutoSize | Out-String -Width 220
+          "$(@($r).Count) executables and DLLs checked for ASLR and DEP; $(@($r | Where-Object Failed).Count) lack them." >> $env:GITHUB_STEP_SUMMARY
+
+      # The static tools' SBOM lists only the libraries whose code is in the executables (OpenSSL isn't: libarchive
+      # uses Windows CNG). The full packages ship every library's .a or DLL, so theirs list them all.
+      - name: Write the SBOMs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path sbom | Out-Null
+          foreach ($p in 'static', 'shared', 'static-tools') {
+            $dir = "$env:RUNNER_TEMP/scan/$p/libarchive-$env:VERSION-windows-x64-$p"
+            $sbom = @{ ManifestPath = "$dir/manifest.json"; OutFile = "sbom/libarchive-$env:VERSION-windows-x64-$p.cdx.json" }
+            if ($p -eq 'static-tools') { $sbom.BinaryPath = (Get-ChildItem -Path "$dir/*.exe").FullName }
+            ./scripts/New-LibarchiveSbom.ps1 @sbom -Verbose
+          }
+
+      # Every finding points at MXE_COMMIT in mxe/Dockerfile, since an MXE bump is what updates a linked library.
+      - name: Scan for known vulnerabilities
+        run: |
+          anchor="mxe/Dockerfile:$(grep -n '^ARG MXE_COMMIT=' mxe/Dockerfile | cut -d: -f1)"
+          for p in static shared; do
+            scripts/scan-sbom.sh --anchor "${anchor}" --category "libarchive-build/${p}" --title "libarchive ${VERSION} ${p}" \
+              "sbom/libarchive-${VERSION}-windows-x64-${p}.cdx.json" "results/${p}.sarif"
+          done
+          scripts/scan-sbom.sh --anchor "${anchor}" --category libarchive-build/static-tools \
+            --title "libarchive ${VERSION} static tools" --fail-on high \
+            "sbom/libarchive-${VERSION}-windows-x64-static-tools.cdx.json" results/static-tools.sarif
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && hashFiles('sbom/*.cdx.json') != ''
+        with:
+          name: libarchive-${{ env.VERSION }}-sbom
+          path: sbom/*.cdx.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload to code scanning
+        if: always() && hashFiles('results/*.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results
+
   release:
-    needs: [version, build, smoke-test]
+    needs: [version, build, smoke-test, scan]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -256,6 +337,11 @@ jobs:
           name: libarchive-${{ env.VERSION }}
           path: out
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libarchive-${{ env.VERSION }}-sbom
+          path: out
+
       - name: Write the release notes
         run: |
           m="out/libarchive-${VERSION}-windows-x64-manifest.json"
@@ -272,6 +358,8 @@ jobs:
           Patches (in each zip's sources/patches/): $(jq -r '.patches | map(.file | split("/") | last) | join(", ")' "${m}"). Deflate64 is decoded with InflateLib $(jq -r .dependencies.inflatelib "${m}").
 
           Each zip has a manifest.json and MANIFEST.txt with the full feature list and CMake configuration, and a licenses/ folder. libiconv (LGPL-2.1) is linked in; its source is in sources/.
+
+          Each zip has a CycloneDX SBOM next to it (.cdx.json), listing libarchive and the libraries linked into it with their CPEs, so a scanner such as Grype can check them for known vulnerabilities.
 
           Built from ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${TARGET} by ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}.
           EOF
@@ -316,6 +404,7 @@ jobs:
             gh release view "${tag}" --json url,assets --jq '"\(.url)\n" + ([.assets[].name] | join("\n"))' | tee -a "${GITHUB_STEP_SUMMARY}"
           }
           publish "v${VERSION}" "libarchive ${VERSION} for Windows x64" notes-full.md \
-            "out/libarchive-${VERSION}-windows-x64-static.zip" "out/libarchive-${VERSION}-windows-x64-shared.zip"
+            "out/libarchive-${VERSION}-windows-x64-static.zip" "out/libarchive-${VERSION}-windows-x64-shared.zip" \
+            "out/libarchive-${VERSION}-windows-x64-static.cdx.json" "out/libarchive-${VERSION}-windows-x64-shared.cdx.json"
           publish "static-${VERSION}" "libarchive ${VERSION} static tools for Windows x64" notes-static.md \
-            "out/libarchive-${VERSION}-windows-x64-static-tools.zip"
+            "out/libarchive-${VERSION}-windows-x64-static-tools.zip" "out/libarchive-${VERSION}-windows-x64-static-tools.cdx.json"
