@@ -81,12 +81,16 @@ docker run --rm --user "$(id -u):$(id -g)" \
     --output "json=/out/$(basename "${report}")" --output "sarif=/out/$(basename "${sarif}").raw" \
     || die "grype failed on ${sbom}"
 
-# SARIF for code scanning: one category per scanned thing, and every result anchored to the pin in this repo.
+# SARIF for code scanning: one category per scanned thing, and every result anchored to the pin in this repo. Grype's
+# line-hash fingerprints are of its own locations, so they're dropped and code scanning computes them for the anchor.
+# Each result's rule is the vulnerability and package (CVE-2026-1234-zlib), so alerts on one line stay distinct.
 jq --arg file "${anchor_file}" --argjson line "${anchor_line}" --arg category "${category}" '
     .runs |= map(
         (if $category != "" then .automationDetails = {id: ($category + "/")} else . end)
         | if $file != "" then
-            .results |= map(.locations = [{physicalLocation: {artifactLocation: {uri: $file}, region: {startLine: $line}}}])
+            .results |= map(
+                .locations = [{physicalLocation: {artifactLocation: {uri: $file}, region: {startLine: $line}}}]
+                | del(.partialFingerprints))
           else . end)
 ' "${sarif}.raw" >"${sarif}"
 rm -f "${sarif}.raw"
