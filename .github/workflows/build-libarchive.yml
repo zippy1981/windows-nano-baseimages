@@ -264,6 +264,7 @@ jobs:
 
       - name: Unpack the packages
         run: |
+          mkdir -p "${RUNNER_TEMP}/scan"
           for p in static shared static-tools; do
             unzip -q "out/libarchive-${VERSION}-windows-x64-${p}.zip" -d "${RUNNER_TEMP}/scan/${p}"
           done

@@ -110,10 +110,11 @@ jobs:
           VERSION: ${{ steps.tool.outputs.version }}
           CPE: ${{ steps.tool.outputs.cpe }}
         run: |
-          mkdir -p sbom
-          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+          # Syft runs as the runner user; the image's /tmp isn't writable by it, so a host folder stands in
+          mkdir -p sbom "${RUNNER_TEMP}/syft-tmp"
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "${RUNNER_TEMP}/syft-tmp:/tmp" \
             --volume "${FILES}:/scan:ro" --volume "${PWD}/sbom:/out" \
-            "${SYFT_IMAGE}" dir:/scan --quiet --source-name "${TOOL}" --source-version "${VERSION}" \
+            "${SYFT_IMAGE}" dir:/scan --source-name "${TOOL}" --source-version "${VERSION}" \
             --output cyclonedx-json=/out/syft.cdx.json
           jq --arg n "${TOOL}" --arg v "${VERSION}" --arg c "${CPE}" '
             if $c == "" then . else

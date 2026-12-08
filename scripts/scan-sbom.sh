@@ -69,12 +69,15 @@ sbom_name=$(basename "${sbom}")
 out_dir=$(mkdir -p "$(dirname "${sarif}")" && cd "$(dirname "${sarif}")" && pwd)
 report=${out_dir}/$(basename "${sarif}" .sarif).grype.json
 mkdir -p "${db_cache}"
+tmp=$(mktemp -d)
+trap 'rm -rf "${tmp}"' EXIT
 
-# Grype writes its reports into the mounted output folder as the calling user, so the files stay ours.
+# Grype runs as the calling user, so the reports it writes stay ours. The image's own /tmp isn't writable by that
+# user, and Grype unpacks its database there, so a host folder stands in for it. No --quiet: that hides errors too.
 docker run --rm --user "$(id -u):$(id -g)" \
-    --volume "${sbom_dir}:/sbom:ro" --volume "${out_dir}:/out" --volume "${db_cache}:/db" \
-    --env GRYPE_DB_CACHE_DIR=/db --env GRYPE_CHECK_FOR_APP_UPDATE=false \
-    "${grype_image}" "sbom:/sbom/${sbom_name}" --quiet \
+    --volume "${sbom_dir}:/sbom:ro" --volume "${out_dir}:/out" --volume "${db_cache}:/db" --volume "${tmp}:/tmp" \
+    --env HOME=/tmp --env GRYPE_DB_CACHE_DIR=/db --env GRYPE_CHECK_FOR_APP_UPDATE=false \
+    "${grype_image}" "sbom:/sbom/${sbom_name}" \
     --output "json=/out/$(basename "${report}")" --output "sarif=/out/$(basename "${sarif}").raw" \
     || die "grype failed on ${sbom}"
 
