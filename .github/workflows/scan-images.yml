@@ -1,0 +1,146 @@
+# Scans the published zippy1981/nanoserver-base images for known vulnerabilities (docs/adr/0013), on a GitHub-hosted
+# Linux runner, so the shared Windows host isn't involved. For each tag:
+#
+#   1. Reads the image's labels, and the Nano Server base it was built on (org.opencontainers.image.base.*), and warns
+#      if Microsoft has published a newer base since. nanoserver-base.yml's weekly run rebuilds on a new base.
+#   2. Catalogues the image straight from Docker Hub with Syft: Go modules (yq), .NET packages (PowerShell) and the
+#      version resources of every .exe and .dll.
+#   3. Splits the SBOM by layer. Anything in a layer after the base's is what this repo adds (C:\tools, PowerShell,
+#      the Visual C++ DLLs). The rest is Windows' own, which only a newer base fixes.
+#   4. Scans both with Grype. A vulnerability with a fix, high or critical, in what this repo adds fails the check and
+#      goes to code scanning. Windows' findings are listed in the summary only: Microsoft may have backported fixes
+#      that the version numbers don't show, so they would be noise as alerts.
+#
+# Runs weekly, after nanoserver-base.yml publishes (it calls this workflow), by hand, and on pull requests that change
+# the scan.
+name: Scan images
+
+on:
+  schedule:
+    - cron: '23 9 * * 4'
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths:
+      - scripts/scan-sbom.sh
+      - .github/workflows/scan-images.yml
+
+permissions: {}
+
+# bash -eo pipefail, so a failure inside a pipeline fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  REPOSITORY: docker.io/zippy1981/nanoserver-base
+  SYFT_IMAGE: anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+
+jobs:
+  scan:
+    name: Scan ltsc${{ matrix.windows-version }}${{ matrix.variant }}
+    strategy:
+      fail-fast: false
+      matrix:
+        windows-version: ['2019', '2022', '2025']
+        variant: ['', '-pwsh']
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Upload the findings to code scanning
+      security-events: write
+    env:
+      TAG: ltsc${{ matrix.windows-version }}${{ matrix.variant }}
+      WINDOWS_VERSION: ${{ matrix.windows-version }}
+      DOCKERFILE: images/nanoserver-base${{ matrix.variant }}/Dockerfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Pins the scan to one digest, so every later step looks at the same image even if the tag moves meanwhile
+      - name: Inspect the image and its base
+        id: image
+        run: |
+          digest=$(docker buildx imagetools inspect "${REPOSITORY}:${TAG}" --format '{{json .Manifest}}' | jq -r .digest)
+          ref="${REPOSITORY}@${digest}"
+          docker buildx imagetools inspect "${ref}" --format '{{json .Image}}' >"${RUNNER_TEMP}/config.json"
+          label() { jq -r --arg l "$1" '.config.Labels[$l] // empty' "${RUNNER_TEMP}/config.json"; }
+          base_name=$(label org.opencontainers.image.base.name)
+          base_digest=$(label org.opencontainers.image.base.digest)
+          [[ -n ${base_name} && ${base_digest} == sha256:* ]] || { echo "::error::${TAG} has no base.name and base.digest labels"; exit 1; }
+
+          # This repo's layers are the ones after the base's. Check the image really starts with the base's layers.
+          docker buildx imagetools inspect "${base_name}@${base_digest}" --format '{{json .Image}}' >"${RUNNER_TEMP}/base.json"
+          jq -e --slurpfile b "${RUNNER_TEMP}/base.json" \
+            '.rootfs.diff_ids[:($b[0].rootfs.diff_ids | length)] == $b[0].rootfs.diff_ids' "${RUNNER_TEMP}/config.json" >/dev/null \
+            || { echo "::error::${TAG}'s layers don't start with those of its base ${base_name}@${base_digest}"; exit 1; }
+          jq -c --slurpfile b "${RUNNER_TEMP}/base.json" '.rootfs.diff_ids[($b[0].rootfs.diff_ids | length):]' \
+            "${RUNNER_TEMP}/config.json" >"${RUNNER_TEMP}/our-layers.json"
+
+          current=$(docker buildx imagetools inspect "${base_name}:ltsc${WINDOWS_VERSION}-amd64" --format '{{json .Manifest}}' | jq -r .digest)
+          {
+            echo "### ${TAG}"
+            echo
+            echo "- Image: \`${ref}\`, built $(label org.opencontainers.image.created) from $(label org.opencontainers.image.revision)"
+            echo "- Base: \`${base_name}@${base_digest}\`, plus $(jq length "${RUNNER_TEMP}/our-layers.json") layers from this repo"
+          } >>"${GITHUB_STEP_SUMMARY}"
+          if [[ ${current} == "${base_digest}" ]]; then
+            echo "- The base is the current \`ltsc${WINDOWS_VERSION}-amd64\`." >>"${GITHUB_STEP_SUMMARY}"
+          else
+            echo "::warning title=Stale base (${TAG})::Built on ${base_digest}; Microsoft's ltsc${WINDOWS_VERSION}-amd64 is now ${current}. nanoserver-base.yml's weekly run rebuilds on the new base."
+            echo "- **The base is out of date**: \`ltsc${WINDOWS_VERSION}-amd64\` is now \`${current}\`." >>"${GITHUB_STEP_SUMMARY}"
+          fi
+          echo "ref=${ref}" >>"${GITHUB_OUTPUT}"
+
+      - name: Catalogue the image with Syft
+        env:
+          REF: ${{ steps.image.outputs.ref }}
+        run: |
+          mkdir -p sbom
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "${PWD}/sbom:/out" \
+            "${SYFT_IMAGE}" "registry:${REF}" --platform windows/amd64 --quiet \
+            --output "cyclonedx-json=/out/${TAG}.cdx.json"
+
+      # A component is this repo's if Syft found it in any of this repo's layers. Entries with no location are plain
+      # file listings, not packages, and are dropped.
+      - name: Split the SBOM by layer
+        run: |
+          split() {
+            jq --slurpfile ours "${RUNNER_TEMP}/our-layers.json" --argjson want "$1" '
+              def layers: .properties[]? | select(.name | test("^syft:location:[0-9]+:layerID$")) | .value;
+              .components |= map(select(any(layers; true) and (any(layers; . as $l | $ours[0] | any(. == $l)) == $want)))
+              | [.components[]."bom-ref"] as $refs
+              | .dependencies |= map(select(.ref as $r | $refs | index($r)))
+            ' "sbom/${TAG}.cdx.json" >"$2"
+          }
+          split true "sbom/${TAG}-added.cdx.json"
+          split false "sbom/${TAG}-windows.cdx.json"
+          echo "- SBOM: $(jq '.components | length' "sbom/${TAG}-added.cdx.json") components from this repo, $(jq '.components | length' "sbom/${TAG}-windows.cdx.json") from Windows" >>"${GITHUB_STEP_SUMMARY}"
+
+      - name: Scan what this repo adds
+        run: |
+          # shellcheck disable=SC2016 # a literal ${BASE_IMAGE}, as the Dockerfile writes it
+          line=$(grep -n '^FROM \${BASE_IMAGE}' "${DOCKERFILE}" | cut -d: -f1)
+          scripts/scan-sbom.sh --anchor "${DOCKERFILE}:${line}" --category "images/${TAG}" \
+            --title "${TAG}: what this repo adds" --fail-on high "sbom/${TAG}-added.cdx.json" "results/${TAG}.sarif"
+
+      # Informational, so it never fails the job, and its SARIF isn't uploaded
+      - name: Scan Windows' own files
+        run: |
+          scripts/scan-sbom.sh --title "${TAG}: Windows' own files (fixed by a newer Nano Server base)" \
+            "sbom/${TAG}-windows.cdx.json" "${RUNNER_TEMP}/windows/${TAG}.sarif"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && hashFiles('sbom/*.cdx.json') != ''
+        with:
+          name: sbom-${{ env.TAG }}
+          path: sbom/*.cdx.json
+          retention-days: 30
+
+      - name: Upload to code scanning
+        if: always() && hashFiles('results/*.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results
