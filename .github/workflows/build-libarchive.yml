@@ -74,7 +74,7 @@ jobs:
       contents: read
     steps:
       # Full history, so mxe_image_commit can be a short SHA, a branch or a tag.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: ${{ inputs.mxe_image_commit != '' && '0' || '1' }}
@@ -125,7 +125,7 @@ jobs:
       image_digest: ${{ steps.pull.outputs.digest }}
       image_revision: ${{ steps.pull.outputs.revision }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -172,7 +172,7 @@ jobs:
           (cd out && sha256sum --check SHA256SUMS)
           for z in out/*.zip; do echo "== ${z}"; unzip -l "${z}" | tail -n 1; done
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: libarchive-${{ env.VERSION }}
           path: |
@@ -184,7 +184,7 @@ jobs:
 
       - name: Upload the build logs
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: libarchive-${{ env.VERSION }}-logs
           path: out/work/*.log
@@ -209,11 +209,11 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: libarchive-${{ env.VERSION }}
           path: out
@@ -240,6 +240,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      # Signed build provenance for the packages (step "Attest the packages")
+      id-token: write
+      attestations: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -248,7 +251,7 @@ jobs:
       IMAGE_DIGEST: ${{ needs.build.outputs.image_digest }}
       IMAGE_REVISION: ${{ needs.build.outputs.image_revision }}
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: libarchive-${{ env.VERSION }}
           path: out
@@ -281,6 +284,16 @@ jobs:
           # shellcheck disable=SC2016 # literal Markdown fences
           printf 'The static command-line tools (%s) from libarchive %s, with their licences. The full packages are in the v%s release.\n\n%s\n\n```text\n%s\n```\n' \
             "$(jq -r '.tools | join(", ")' "${m}")" "${VERSION}" "${VERSION}" "${common}" "${tools_sum}" >notes-static.md
+
+      # Signed provenance tying each package to this workflow run and commit. Verify a download with
+      #   gh attestation verify <zip> --repo ${{ github.repository }}
+      - name: Attest the packages
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            out/libarchive-${{ env.VERSION }}-windows-x64-static.zip
+            out/libarchive-${{ env.VERSION }}-windows-x64-shared.zip
+            out/libarchive-${{ env.VERSION }}-windows-x64-static-tools.zip
 
       - name: Publish v${{ env.VERSION }} and static-${{ env.VERSION }}
         run: |

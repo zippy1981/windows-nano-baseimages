@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Pins the markdownlint-cli that the markdownlint check runs (.github/workflows/markdown-lint.yml). Regenerate the lock with: npm install --prefix tools/markdownlint --package-lock-only --ignore-scripts markdownlint-cli@<version>",
+  "dependencies": {
+    "markdownlint-cli": "0.50.1"
+  }
+}

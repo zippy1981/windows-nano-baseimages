@@ -31,7 +31,9 @@ jobs:
       pull-requests: write
       actions: write
     steps:
-      - uses: actions/checkout@v7
+      # The credentials stay for the push of the bump branch (scripts/Update-ToolPin.ps1). The job runs only this
+      # repo's scripts on a GitHub-hosted runner that is discarded afterwards, so the token can't outlive it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 # zizmor: ignore[artipacked]
         with:
           fetch-depth: 0
 

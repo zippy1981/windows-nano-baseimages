@@ -2,3 +2,5 @@
 /out/
 # Per-host files Claude Code writes: settings, and the host-capabilities report and overrides
 .claude/*.local.json
+# npm's install for the markdownlint check (tools/markdownlint/package-lock.json is the tracked part)
+node_modules/

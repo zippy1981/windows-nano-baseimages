@@ -42,8 +42,12 @@ concurrency:
 
 jobs:
   build-and-test:
-    # The runners have the host's Docker engine, so never run code from forks on them (ADR 0008)
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # The runners have the host's Docker engine, so never run code from forks on them (ADR 0008). Dependabot's
+    # pull requests come from this repo's own branches, so the fork check alone lets them through: they run
+    # whatever action version Dependabot picked, so they stay off the runners too.
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      && github.actor != 'dependabot[bot]'
     runs-on: [self-hosted, windows, nanoserver, docker]
     # The first run on a runner downloads about a gigabyte of test archives; later runs use the runner's cache
     timeout-minutes: 120
@@ -63,7 +67,10 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # This job never pushes. The runner is persistent, so the token must not stay in the workspace's .git/config.
+          persist-credentials: false
 
       - name: Pull and pin the base images (ltsc${{ matrix.windows-version }})
         run: |
