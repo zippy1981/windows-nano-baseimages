@@ -1,6 +1,6 @@
 # nanoserver-base
 
-Nano Server with a modern `tar` (libarchive bsdtar), `jq`, `yq` and Microsoft Edit, for ltsc2019, ltsc2022 and ltsc2025 ([#5](https://github.com/zippy1981/windows-nano-baseimages/issues/5)). The `-pwsh` tags add PowerShell 7 ([nanoserver-base-pwsh](../nanoserver-base-pwsh/Dockerfile)).
+Nano Server with a modern `tar` (libarchive bsdtar), `jq`, `yq` and Microsoft Edit, for ltsc2019, ltsc2022 and ltsc2025 ([#5](https://github.com/zippy1981/windows-nano-baseimages/issues/5)). The `-pwsh` tags add PowerShell 7 ([nanoserver-base-pwsh](../nanoserver-base-pwsh/Dockerfile)). On ltsc2025, the `-wow64` tags add WoW64 for 32-bit programs ([nanoserver-base-wow64](../nanoserver-base-wow64/README.md)).
 
 ```dockerfile
 FROM zippy1981/nanoserver-base:ltsc2025

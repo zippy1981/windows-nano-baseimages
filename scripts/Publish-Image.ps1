@@ -9,6 +9,11 @@ ones, then pushes these tags:
   <repo>:ltsc<ver>                          <repo>:ltsc<ver>-pwsh
   <repo>:ltsc<ver>-<os-build>-<sha7>        <repo>:ltsc<ver>-pwsh-<os-build>-<sha7>
 
+With -Wow64Image and -PwshWow64Image (ltsc2025 only, ADR 0013), also:
+
+  <repo>:ltsc<ver>-wow64                    <repo>:ltsc<ver>-pwsh-wow64
+  <repo>:ltsc<ver>-wow64-<os-build>-<sha7>  <repo>:ltsc<ver>-pwsh-wow64-<os-build>-<sha7>
+
 The login uses DOCKERHUB_USERNAME and DOCKERHUB_TOKEN from the environment, in a throwaway Docker config folder,
 because runner containers persist between jobs. Every tag is attempted; failures are listed and fail the script at
 the end.
@@ -18,6 +23,12 @@ The tested base image.
 
 .PARAMETER PwshImage
 The tested -pwsh image.
+
+.PARAMETER Wow64Image
+The tested -wow64 image. Only for 2025, and only together with -PwshWow64Image.
+
+.PARAMETER PwshWow64Image
+The tested -pwsh-wow64 image.
 
 .PARAMETER Repository
 The Docker Hub repository, for example zippy1981/nanoserver-base.
@@ -42,6 +53,8 @@ The GitHub repository URL, for the source and documentation labels.
 param(
     [Parameter(Mandatory)] [string] $Image,
     [Parameter(Mandatory)] [string] $PwshImage,
+    [string] $Wow64Image,
+    [string] $PwshWow64Image,
     [Parameter(Mandatory)] [string] $Repository,
     [Parameter(Mandatory)] [ValidateSet('2019', '2022', '2025')] [string] $WindowsVersion,
     [Parameter(Mandatory)] [ValidatePattern('^[^@\s]+@sha256:[0-9a-f]{64}$')] [string] $BaseImage,
@@ -51,6 +64,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+if ([bool]$Wow64Image -ne [bool]$PwshWow64Image) { throw '-Wow64Image and -PwshWow64Image go together' }
+if ($Wow64Image -and $WindowsVersion -ne '2025') { throw "The WoW64 images are ltsc2025 only (ADR 0013), not $WindowsVersion" }
 if (-not $env:DOCKERHUB_USERNAME -or -not $env:DOCKERHUB_TOKEN) {
     throw 'DOCKERHUB_USERNAME and DOCKERHUB_TOKEN must be set in the "Docker Hub zippy1981" environment'
 }
@@ -73,6 +88,10 @@ $plan = @(
     @{ Source = $Image; Dockerfile = 'images/nanoserver-base/Dockerfile'; Suffix = '' }
     @{ Source = $PwshImage; Dockerfile = 'images/nanoserver-base-pwsh/Dockerfile'; Suffix = '-pwsh' }
 )
+if ($Wow64Image) {
+    $plan += @{ Source = $Wow64Image; Dockerfile = 'images/nanoserver-base-wow64/Dockerfile'; Suffix = '-wow64' }
+    $plan += @{ Source = $PwshWow64Image; Dockerfile = 'images/nanoserver-base-wow64/Dockerfile'; Suffix = '-pwsh-wow64' }
+}
 
 $env:DOCKER_CONFIG = Join-Path ([IO.Path]::GetTempPath()) "docker-config-$([guid]::NewGuid().ToString('n'))"
 New-Item -ItemType Directory -Path $env:DOCKER_CONFIG | Out-Null
