@@ -24,8 +24,8 @@ FROM ${DOWNLOAD_IMAGE} AS download
 SHELL ["powershell", "-NoLogo", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
 
 # PowerShell 7: https://github.com/PowerShell/PowerShell/releases
-ENV POWERSHELL_VERSION=7.7.0 \
-    POWERSHELL_SHA256=7c74e03b20a75b59715847439d046a6214b1863ee79b187872980f139bb4a05f
+ENV POWERSHELL_VERSION=7.7.1 \
+    POWERSHELL_SHA256=8f4c3878c8da9a5a599c23294fd585ab3c4269a4ec140cf18b7904cdca132a48
 
 RUN $zip = 'C:\download\PowerShell.zip'; \
     New-Item -ItemType Directory -Path C:\download | Out-Null; \
