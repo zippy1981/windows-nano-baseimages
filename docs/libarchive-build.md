@@ -39,7 +39,7 @@ Everything Linux runs on GitHub-hosted `ubuntu-latest` runners. Nothing runs on 
 
 ## MXE targets and dependencies
 
-The image builds MXE's `x86_64-w64-mingw32.static` and `x86_64-w64-mingw32.shared` targets with the packages `cc zlib bzip2 xz lz4 zstd openssl expat libxml2 libiconv pcre2`. At MXE `a6738d9d` those are GCC 15.3.0, zlib 1.3.2, bzip2 1.0.8, xz 5.8.4, lz4 1.10.0, zstd 1.5.7, OpenSSL 4.1.0, Expat 2.9.0, libxml2 2.15.4, libiconv 1.19 and PCRE2 10.49. Each build's manifest records the versions it used.
+The image builds MXE's `x86_64-w64-mingw32.static` and `x86_64-w64-mingw32.shared` targets with the packages `cc zlib bzip2 xz lz4 zstd openssl expat libxml2 libiconv pcre2`. At MXE `08676cb8` those are GCC 15.3.0, zlib 1.4, bzip2 1.0.8, xz 5.8.4, lz4 1.11.1, zstd 1.6.0, OpenSSL 4.1.1, Expat 2.11.0, libxml2 2.15.4, libiconv 1.19 and PCRE2 10.49. Each build's manifest records the versions it used.
 
 ### Feature matrix
 
