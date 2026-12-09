@@ -82,7 +82,7 @@ jobs:
         run: |
           Import-Module Pester -RequiredVersion 5.9.1
           $config = New-PesterConfiguration
-          $config.Run.Path = 'tests/Redistributable.Tests.ps1'
+          $config.Run.Path = 'tests/Redistributable.Tests.ps1', 'tests/Wow64.Tests.ps1'
           $config.Run.Exit = $true
           $config.Output.Verbosity = 'Detailed'
           $config.TestResult.Enabled = $false

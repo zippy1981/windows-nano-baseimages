@@ -17,7 +17,7 @@ Pin every download by version **and** SHA-256, and check the hash in the build. 
 
 ## Image conventions
 
-- `ARG WINDOWS_VERSION=2025`, `ARG BASE_IMAGE=mcr.microsoft.com/windows/nanoserver:ltsc${WINDOWS_VERSION}-amd64`, and the last stage is `FROM ${BASE_IMAGE}`. Every image must build and work on 2019, 2022 and 2025. A tool that can't run on one version is left out there and documented, never shipped broken.
+- `ARG WINDOWS_VERSION=2025`, `ARG BASE_IMAGE=mcr.microsoft.com/windows/nanoserver:ltsc${WINDOWS_VERSION}-amd64`, and the last stage is `FROM ${BASE_IMAGE}`. Every image must build and work on 2019, 2022 and 2025. The one exception is the WoW64 variant (`images/nanoserver-base-wow64`), which is ltsc2025 only at the owner's request (`docs/adr/0013`). A tool that can't run on one version is left out there and documented, never shipped broken.
 - Every Dockerfile starts with a header: `# <image>: <what it is>`, then a `docker build --build-arg ...` example. Every `ARG` has a comment directly above it, saying what it does and showing `--build-arg NAME=<example>` (the `dockerfile-docs` skill).
 - Licences: every image carries the licence files of what it ships. For copyleft tools it also carries the corresponding source, or the release tarball, inside the image. Say so in the Dockerfile header.
 - Every PowerShell script has `[CmdletBinding()]` and comment-based help with a `.SYNOPSIS`, and passes PSScriptAnalyzer.

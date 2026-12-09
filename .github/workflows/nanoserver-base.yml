@@ -1,5 +1,6 @@
 # Builds and tests zippy1981/nanoserver-base and its -pwsh variant for ltsc2019, ltsc2022 and ltsc2025 on this
-# repo's self-hosted runners, and publishes them to Docker Hub from main (ADR 0008).
+# repo's self-hosted runners, and publishes them to Docker Hub from main (ADR 0008). On ltsc2025 it also builds the
+# -wow64 and -pwsh-wow64 variants, which run 32-bit programs (ADR 0013).
 # A weekly run rebuilds when Microsoft has published a new Nano Server base, and skips versions that are current.
 name: nanoserver-base
 
@@ -9,6 +10,7 @@ on:
     paths:
       - 'images/nanoserver-base/**'
       - 'images/nanoserver-base-pwsh/**'
+      - 'images/nanoserver-base-wow64/**'
       - 'tests/**'
       - '.github/workflows/nanoserver-base.yml'
   pull_request:
@@ -16,6 +18,7 @@ on:
     paths:
       - 'images/nanoserver-base/**'
       - 'images/nanoserver-base-pwsh/**'
+      - 'images/nanoserver-base-wow64/**'
       - 'tests/**'
       - '.github/workflows/nanoserver-base.yml'
   schedule:
@@ -57,6 +60,10 @@ jobs:
       WINDOWS_VERSION: ${{ matrix.windows-version }}
       IMAGE: nanoserver-base:ci-${{ matrix.windows-version }}-${{ github.sha }}
       PWSH_IMAGE: nanoserver-base:ci-${{ matrix.windows-version }}-pwsh-${{ github.sha }}
+      # The WoW64 variants are built on ltsc2025 only (ADR 0013)
+      WOW64_IMAGE: nanoserver-base:ci-${{ matrix.windows-version }}-wow64-${{ github.sha }}
+      PWSH_WOW64_IMAGE: nanoserver-base:ci-${{ matrix.windows-version }}-pwsh-wow64-${{ github.sha }}
+      BUILD_WOW64: ${{ matrix.windows-version == '2025' }}
       REPOSITORY: zippy1981/nanoserver-base
       PUBLISH: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.publish) }}
     defaults:
@@ -119,6 +126,34 @@ jobs:
         if: steps.current.outputs.skip != 'true'
         run: ./images/nanoserver-base-pwsh/smoke-test.ps1 -Image $env:PWSH_IMAGE
 
+      - name: Build nanoserver-base-wow64
+        if: steps.current.outputs.skip != 'true' && env.BUILD_WOW64 == 'true'
+        working-directory: images/nanoserver-base-wow64
+        run: |
+          # The 32-bit files come from the same pinned Server Core digest as the other build stages
+          docker build --memory 4g --build-arg WINDOWS_VERSION=$env:WINDOWS_VERSION `
+            --build-arg BASE_IMAGE=$env:IMAGE --build-arg WOW64_IMAGE=$env:SERVERCORE_IMAGE -t $env:WOW64_IMAGE .
+          if ($LASTEXITCODE) { throw "docker build failed: $LASTEXITCODE" }
+
+      - name: Smoke test nanoserver-base-wow64
+        if: steps.current.outputs.skip != 'true' && env.BUILD_WOW64 == 'true'
+        run: ./images/nanoserver-base-wow64/smoke-test.ps1 -Image $env:WOW64_IMAGE
+
+      - name: Build nanoserver-base-pwsh-wow64
+        if: steps.current.outputs.skip != 'true' && env.BUILD_WOW64 == 'true'
+        working-directory: images/nanoserver-base-wow64
+        run: |
+          docker build --memory 4g --build-arg WINDOWS_VERSION=$env:WINDOWS_VERSION `
+            --build-arg BASE_IMAGE=$env:PWSH_IMAGE --build-arg WOW64_IMAGE=$env:SERVERCORE_IMAGE -t $env:PWSH_WOW64_IMAGE .
+          if ($LASTEXITCODE) { throw "docker build failed: $LASTEXITCODE" }
+
+      - name: Smoke test nanoserver-base-pwsh-wow64
+        if: steps.current.outputs.skip != 'true' && env.BUILD_WOW64 == 'true'
+        run: |
+          # The WoW64 checks, and the -pwsh checks, since the WoW64 layer must not break PowerShell
+          ./images/nanoserver-base-wow64/smoke-test.ps1 -Image $env:PWSH_WOW64_IMAGE
+          ./images/nanoserver-base-pwsh/smoke-test.ps1 -Image $env:PWSH_WOW64_IMAGE
+
       - name: Image sizes
         if: steps.current.outputs.skip != 'true'
         run: docker image ls nanoserver-base --format '{{.Repository}}:{{.Tag}} {{.Size}}' | Where-Object { $_ -like "*${{ github.sha }}*" }
@@ -129,12 +164,15 @@ jobs:
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: ./scripts/Publish-Image.ps1 -Image $env:IMAGE -PwshImage $env:PWSH_IMAGE -Repository $env:REPOSITORY -WindowsVersion $env:WINDOWS_VERSION -BaseImage $env:NANOSERVER_IMAGE -Revision '${{ github.sha }}' -RepositoryUrl '${{ github.server_url }}/${{ github.repository }}'
+        run: |
+          $wow64 = @{}
+          if ($env:BUILD_WOW64 -eq 'true') { $wow64 = @{ Wow64Image = $env:WOW64_IMAGE; PwshWow64Image = $env:PWSH_WOW64_IMAGE } }
+          ./scripts/Publish-Image.ps1 -Image $env:IMAGE -PwshImage $env:PWSH_IMAGE @wow64 -Repository $env:REPOSITORY -WindowsVersion $env:WINDOWS_VERSION -BaseImage $env:NANOSERVER_IMAGE -Revision '${{ github.sha }}' -RepositoryUrl '${{ github.server_url }}/${{ github.repository }}'
 
       - name: Cleanup
         if: always()
         run: |
-          foreach ($image in $env:PWSH_IMAGE, $env:IMAGE) {
+          foreach ($image in $env:PWSH_WOW64_IMAGE, $env:WOW64_IMAGE, $env:PWSH_IMAGE, $env:IMAGE) {
             docker ps -a --filter "ancestor=$image" -q | ForEach-Object { docker rm -f $_ }
             # --no-prune keeps the untagged parent layers, which are the build cache for the next run on this daemon
             docker rmi -f --no-prune $image 2>$null
