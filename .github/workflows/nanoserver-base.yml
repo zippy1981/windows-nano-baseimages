@@ -209,3 +209,15 @@ jobs:
           fi
           gh api repos/zippy1981/windows-nano-demos/dispatches -f event_type=nanoserver-base-published \
             -f "client_payload[revision]=${GITHUB_SHA}"
+
+  scan-images:
+    # Scans all eight published tags, the WoW64 ones included, on hosted runners (docs/adr/0014). It reads them
+    # from Docker Hub, so it needs no secrets and doesn't touch the self-hosted runners.
+    needs: build-and-test
+    if: "!cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.publish)"
+    permissions:
+      contents: read
+      # Upload the findings to code scanning
+      security-events: write
+    # zizmor prefers GitHub's newer $/ self-repository syntax, which actionlint 1.7.12 rejects
+    uses: ./.github/workflows/scan-images.yml # zizmor: ignore[self-repository]

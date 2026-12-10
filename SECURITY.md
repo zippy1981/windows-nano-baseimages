@@ -28,5 +28,10 @@ In short:
   of each package for known vulnerabilities before anything is released. The SBOMs are published with the
   releases. The tools the images download (jq, yq, Microsoft Edit, PowerShell and the libarchive release)
   are checked the same way, weekly and whenever a pin changes.
+- The images: every published tag is scanned from Docker Hub after each publish and weekly. A fixable
+  high-severity vulnerability in what this repo adds fails the scan. Findings in Windows' own files, which
+  only a newer Nano Server base fixes, are listed in the run's summary, and the scan warns when an image's
+  base is behind Microsoft's current one. In the `ltsc2025-wow64` and `ltsc2025-pwsh-wow64` tags, the files
+  of the WoW64 Feature on Demand are Windows' own too.
 
 Results are in the repo's code scanning alerts.
