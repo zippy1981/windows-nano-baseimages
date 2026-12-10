@@ -1,12 +1,15 @@
-# Scans the published zippy1981/nanoserver-base images for known vulnerabilities (docs/adr/0013), on a GitHub-hosted
-# Linux runner, so the shared Windows host isn't involved. For each tag:
+# Scans the published zippy1981/nanoserver-base images for known vulnerabilities (docs/adr/0014), on a GitHub-hosted
+# Linux runner, so the shared Windows host isn't involved. The tags are ltsc2019, ltsc2022 and ltsc2025, each with and
+# without -pwsh, plus ltsc2025-wow64 and ltsc2025-pwsh-wow64 (docs/adr/0013). For each tag:
 #
 #   1. Reads the image's labels, and the Nano Server base it was built on (org.opencontainers.image.base.*), and warns
 #      if Microsoft has published a newer base since. nanoserver-base.yml's weekly run rebuilds on a new base.
 #   2. Catalogues the image straight from Docker Hub with Syft: Go modules (yq), .NET packages (PowerShell) and the
 #      version resources of every .exe and .dll.
 #   3. Splits the SBOM by layer. Anything in a layer after the base's is what this repo adds (C:\tools, PowerShell,
-#      the Visual C++ DLLs). The rest is Windows' own, which only a newer base fixes.
+#      the Visual C++ DLLs). The rest is Windows' own, which only a newer base fixes. A WoW64 tag is its sibling
+#      without -wow64 plus Microsoft's WOWSupport Feature on Demand (SysWOW64, WinSxS), so the layers after the
+#      sibling's count as Windows' own too. The sibling is the tag published from the same commit and OS build.
 #   4. Scans both with Grype. A vulnerability with a fix, high or critical, in what this repo adds fails the check and
 #      goes to code scanning. Windows' findings are listed in the summary only: Microsoft may have backported fixes
 #      that the version numbers don't show, so they would be noise as alerts.
@@ -38,12 +41,21 @@ env:
 
 jobs:
   scan:
-    name: Scan ltsc${{ matrix.windows-version }}${{ matrix.variant }}
+    name: Scan ltsc${{ matrix.windows-version }}${{ matrix.variant }}${{ matrix.wow64 }}
     strategy:
       fail-fast: false
       matrix:
         windows-version: ['2019', '2022', '2025']
         variant: ['', '-pwsh']
+        # A matrix key, so the entries below add combinations instead of extending the ltsc2025 ones
+        wow64: ['']
+        include:
+          - windows-version: '2025'
+            variant: ''
+            wow64: -wow64
+          - windows-version: '2025'
+            variant: -pwsh
+            wow64: -wow64
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -51,8 +63,11 @@ jobs:
       # Upload the findings to code scanning
       security-events: write
     env:
-      TAG: ltsc${{ matrix.windows-version }}${{ matrix.variant }}
+      TAG: ltsc${{ matrix.windows-version }}${{ matrix.variant }}${{ matrix.wow64 }}
+      # For a WoW64 tag, the tag it was built on
+      PARENT_TAG: ${{ matrix.wow64 != '' && format('ltsc{0}{1}', matrix.windows-version, matrix.variant) || '' }}
       WINDOWS_VERSION: ${{ matrix.windows-version }}
+      # Where what this repo adds comes from, for a WoW64 tag too: the Feature on Demand adds nothing of this repo's
       DOCKERFILE: images/nanoserver-base${{ matrix.variant }}/Dockerfile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,7 +91,31 @@ jobs:
           jq -e --slurpfile b "${RUNNER_TEMP}/base.json" \
             '.rootfs.diff_ids[:($b[0].rootfs.diff_ids | length)] == $b[0].rootfs.diff_ids' "${RUNNER_TEMP}/config.json" >/dev/null \
             || { echo "::error::${TAG}'s layers don't start with those of its base ${base_name}@${base_digest}"; exit 1; }
-          jq -c --slurpfile b "${RUNNER_TEMP}/base.json" '.rootfs.diff_ids[($b[0].rootfs.diff_ids | length):]' \
+          base_n=$(jq '.rootfs.diff_ids | length' "${RUNNER_TEMP}/base.json")
+          end=$(jq '.rootfs.diff_ids | length' "${RUNNER_TEMP}/config.json")
+          fod=""
+          if [[ -n ${PARENT_TAG} ]]; then
+            # The sibling Publish-Image.ps1 pushed from the same commit and OS build, by its versioned tag. On Windows
+            # every instruction is a layer, and the sibling ends with the LABEL layers Publish-Image.ps1 added, which
+            # the WoW64 image doesn't have: this repo's layers end where those begin, and the WoW64 image's later
+            # layers are the Feature on Demand.
+            revision=$(label org.opencontainers.image.revision)
+            os_version=$(jq -r '."os.version" // empty' "${RUNNER_TEMP}/config.json")
+            [[ ${revision} =~ ^[0-9a-f]{40}$ && -n ${os_version} ]] \
+              || { echo "::error::${TAG} has no revision label or OS version"; exit 1; }
+            parent="${REPOSITORY}:${PARENT_TAG}-${os_version}-${revision:0:7}"
+            docker buildx imagetools inspect "${parent}" --format '{{json .Image}}' >"${RUNNER_TEMP}/parent.json" \
+              || { echo "::error::${TAG} was published from ${revision:0:7} without ${parent}"; exit 1; }
+            end=$(jq '[.history[] | select(.empty_layer | not) | .created_by
+                        | test("#[(]nop[)] +LABEL org[.]opencontainers[.]image[.]")] as $l
+              | [range(($l | length) - 1; -1; -1) | select($l[.] | not)] | (first // -1) + 1' "${RUNNER_TEMP}/parent.json")
+            (( end > base_n )) || { echo "::error::found none of this repo's layers in ${parent}"; exit 1; }
+            jq -e --slurpfile p "${RUNNER_TEMP}/parent.json" --argjson n "${end}" \
+              '.rootfs.diff_ids[:$n] == $p[0].rootfs.diff_ids[:$n]' "${RUNNER_TEMP}/config.json" >/dev/null \
+              || { echo "::error::${TAG}'s layers don't start with the first ${end} of ${parent}"; exit 1; }
+            fod=", then $(( $(jq '.rootfs.diff_ids | length' "${RUNNER_TEMP}/config.json") - end )) of the WoW64 Feature on Demand (Windows' own)"
+          fi
+          jq -c --argjson from "${base_n}" --argjson to "${end}" '.rootfs.diff_ids[$from:$to]' \
             "${RUNNER_TEMP}/config.json" >"${RUNNER_TEMP}/our-layers.json"
 
           current=$(docker buildx imagetools inspect "${base_name}:ltsc${WINDOWS_VERSION}-amd64" --format '{{json .Manifest}}' | jq -r .digest)
@@ -84,7 +123,7 @@ jobs:
             echo "### ${TAG}"
             echo
             echo "- Image: \`${ref}\`, built $(label org.opencontainers.image.created) from $(label org.opencontainers.image.revision)"
-            echo "- Base: \`${base_name}@${base_digest}\`, plus $(jq length "${RUNNER_TEMP}/our-layers.json") layers from this repo"
+            echo "- Base: \`${base_name}@${base_digest}\`, plus $(jq length "${RUNNER_TEMP}/our-layers.json") layers from this repo${fod}"
           } >>"${GITHUB_STEP_SUMMARY}"
           if [[ ${current} == "${base_digest}" ]]; then
             echo "- The base is the current \`ltsc${WINDOWS_VERSION}-amd64\`." >>"${GITHUB_STEP_SUMMARY}"
