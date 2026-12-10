@@ -9,7 +9,7 @@
 # build of TEST_VERSION with the same build, tests and scans, and publishes nothing.
 #
 # The scan job checks every executable for ASLR and DEP, and scans an SBOM of each package with Grype
-# (docs/adr/0013); its SBOMs are published with the zips.
+# (docs/adr/0014); its SBOMs are published with the zips.
 #
 # This workflow never builds MXE. It pulls ghcr.io/<owner>/mxe-libarchive:tree-<git tree hash of mxe/>,
 # the newest image mxe-image.yml built from the mxe/ in this checkout (docs/adr/0011). mxe-image.yml
@@ -239,7 +239,7 @@ jobs:
           if (-not $nanoArgs.Count) { Write-Output "::warning::Docker or $env:NANO is not available; skipping the Nano Server check." }
           ./scripts/Test-LibarchivePackage.ps1 -PackagePath $zip -ExpectedVersion $env:VERSION -WorkDirectory $env:RUNNER_TEMP @nanoArgs
 
-  # Exploit mitigations and known vulnerabilities in what the build made (docs/adr/0013). Every .exe and .dll must have
+  # Exploit mitigations and known vulnerabilities in what the build made (docs/adr/0014). Every .exe and .dll must have
   # ASLR and DEP. The static tools, which the images ship, can't be released with a vulnerability that has a fix and is
   # high or critical; the full packages' findings are reported. Runs alongside the smoke tests; release waits for both.
   scan:

@@ -1,5 +1,5 @@
 # Scans the binaries the nanoserver-base images download: this repo's libarchive static-tools release and the jq, yq,
-# Microsoft Edit and PowerShell releases the Dockerfiles pin (docs/adr/0013). For each tool it downloads the pinned
+# Microsoft Edit and PowerShell releases the Dockerfiles pin (docs/adr/0014). For each tool it downloads the pinned
 # file and checks its SHA-256 (scripts/Save-PinnedTool.ps1), checks every .exe and .dll for ASLR and DEP, writes an
 # SBOM (Syft, or the libarchive manifest), and scans it with Grype.
 #
@@ -7,6 +7,11 @@
 # is this repo's build, so missing ASLR or DEP fails it too; in the third-party tools it's a warning. Findings go to
 # code scanning, anchored at the tool's SHA-256 pin in its Dockerfile. The weekly run catches advisories published
 # after a pin was set.
+#
+# Only what the Dockerfiles pin in ENV blocks is scanned, because only that ships in an image. The smoke tests' own
+# downloads (tests/archives.json, and the 32-bit 7zr.exe and jq-windows-i386.exe in
+# images/nanoserver-base-wow64/smoke-test.ps1) run in throwaway test containers and never reach a published image.
+# The WoW64 tags add only Windows' own Feature on Demand, which scan-images.yml covers.
 name: Scan binaries
 
 on:
