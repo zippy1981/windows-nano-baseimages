@@ -1,0 +1,9 @@
+{
+  "name": "windows-nano-baseimages-markdownlint",
+  "private": true,
+  "description": "The markdownlint-cli version the markdownlint check uses, locked with its dependencies in package-lock.json.",
+  "license": "MIT",
+  "dependencies": {
+    "markdownlint-cli": "0.50.1"
+  }
+}

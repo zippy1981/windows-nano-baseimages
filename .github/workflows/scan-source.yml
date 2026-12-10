@@ -1,0 +1,104 @@
+# Security scans of this repo's source (docs/adr/0014):
+#   zizmor             GitHub Actions security audits: template injection, unpinned or known-vulnerable actions,
+#                      persisted credentials, excessive permissions and more.
+#   gitleaks           Secrets anywhere in the git history (.gitleaks.toml allowlists known test fixtures).
+#   dependency-review  On a pull request, fails if it adds an action with a known vulnerability.
+# zizmor and gitleaks report to code scanning (Security > Code scanning) as SARIF, and fail the check on a finding.
+# The weekly run picks up actions that became known-vulnerable since the last change. No path filters, so these can
+# be made required checks.
+name: Scan source
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '29 4 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# bash -eo pipefail, so a failure inside a pipeline fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  ZIZMOR_IMAGE: ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+
+jobs:
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Upload the SARIF to code scanning
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The token lets zizmor's online audits look up action tags, commits and advisories (read-only, public data).
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm --env GH_TOKEN --volume "${GITHUB_WORKSPACE}:/repo:ro" --workdir /repo "${ZIZMOR_IMAGE}" \
+            --format sarif --no-exit-codes . >"${GITHUB_WORKSPACE}/zizmor.sarif"
+          docker run --rm --env GH_TOKEN --volume "${GITHUB_WORKSPACE}:/repo:ro" --workdir /repo "${ZIZMOR_IMAGE}" \
+            --format github .
+
+      - name: Upload to code scanning
+        if: always() && hashFiles('zizmor.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: zizmor.sarif
+          category: zizmor
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Upload the SARIF to code scanning
+      security-events: write
+    steps:
+      # The whole history, so a secret committed and later deleted is still found
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # --redact keeps any secret it finds out of the log and the SARIF
+      - name: gitleaks
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" --volume "${GITHUB_WORKSPACE}:/repo" \
+            "${GITLEAKS_IMAGE}" git /repo --config /repo/.gitleaks.toml --redact --no-banner --verbose \
+            --report-format sarif --report-path /repo/gitleaks.sarif
+
+      - name: Upload to code scanning
+        if: always() && hashFiles('gitleaks.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+  dependency-review:
+    name: dependency-review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate

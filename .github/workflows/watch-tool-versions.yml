@@ -31,9 +31,12 @@ jobs:
       pull-requests: write
       actions: write
     steps:
-      - uses: actions/checkout@v7
+      # Update-ToolPin.ps1 pushes the bump branch with git, so this checkout keeps the job's token. The step after it
+      # runs only this repo's script.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 zizmor: ignore[artipacked]
         with:
           fetch-depth: 0
+          persist-credentials: true
 
       - name: Check and bump
         shell: pwsh

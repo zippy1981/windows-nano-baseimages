@@ -1,0 +1,9 @@
+# gitleaks configuration, used by .github/workflows/scan-source.yml: gitleaks' default rules, plus allowlists for test
+# fixtures that look like secrets but aren't. Keep each allowlist to one rule and one path, and say why.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Throwaway user:password pairs for the local test server the curl probes run against (issue 11)"
+targetRules = ["curl-auth-user"]
+paths = ['''(^|/)tests/curl/probes\.json$''']

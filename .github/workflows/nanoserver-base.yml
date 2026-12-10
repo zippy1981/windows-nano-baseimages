@@ -45,8 +45,12 @@ concurrency:
 
 jobs:
   build-and-test:
-    # The runners have the host's Docker engine, so never run code from forks on them (ADR 0008)
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # The runners have the host's Docker engine, so never run code from forks on them (ADR 0008). Dependabot's
+    # pull requests come from this repo's own branches, so the fork check alone lets them through: they run
+    # whatever action version Dependabot picked, so they stay off the runners too (ADR 0014).
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      && github.actor != 'dependabot[bot]'
     runs-on: [self-hosted, windows, nanoserver, docker]
     # The first run on a runner downloads about a gigabyte of test archives; later runs use the runner's cache.
     # The 2025 leg also installs the WoW64 Feature on Demand twice, from Windows Update (ADR 0013).
@@ -71,7 +75,10 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
+      # The runner's workspace outlives the job, so the token isn't left in .git/config
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Pull and pin the base images (ltsc${{ matrix.windows-version }})
         run: |
@@ -157,7 +164,7 @@ jobs:
 
       - name: Image sizes
         if: steps.current.outputs.skip != 'true'
-        run: docker image ls nanoserver-base --format '{{.Repository}}:{{.Tag}} {{.Size}}' | Where-Object { $_ -like "*${{ github.sha }}*" }
+        run: docker image ls nanoserver-base --format '{{.Repository}}:{{.Tag}} {{.Size}}' | Where-Object { $_ -like "*$env:GITHUB_SHA*" }
 
       - name: Publish to Docker Hub
         # Only the images that were just tested, only from main (ADR 0008)
@@ -168,7 +175,7 @@ jobs:
         run: |
           $wow64 = @{}
           if ($env:BUILD_WOW64 -eq 'true') { $wow64 = @{ Wow64Image = $env:WOW64_IMAGE; PwshWow64Image = $env:PWSH_WOW64_IMAGE } }
-          ./scripts/Publish-Image.ps1 -Image $env:IMAGE -PwshImage $env:PWSH_IMAGE @wow64 -Repository $env:REPOSITORY -WindowsVersion $env:WINDOWS_VERSION -BaseImage $env:NANOSERVER_IMAGE -Revision '${{ github.sha }}' -RepositoryUrl '${{ github.server_url }}/${{ github.repository }}'
+          ./scripts/Publish-Image.ps1 -Image $env:IMAGE -PwshImage $env:PWSH_IMAGE @wow64 -Repository $env:REPOSITORY -WindowsVersion $env:WINDOWS_VERSION -BaseImage $env:NANOSERVER_IMAGE -Revision $env:GITHUB_SHA -RepositoryUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
 
       - name: Cleanup
         if: always()
@@ -201,4 +208,4 @@ jobs:
             exit 0
           fi
           gh api repos/zippy1981/windows-nano-demos/dispatches -f event_type=nanoserver-base-published \
-            -f "client_payload[revision]=${{ github.sha }}"
+            -f "client_payload[revision]=${GITHUB_SHA}"

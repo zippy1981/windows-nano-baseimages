@@ -59,6 +59,10 @@ gh workflow run build-libarchive.yml --repo zippy1981/windows-nano-baseimages -f
 
 [docs/libarchive-build.md](docs/libarchive-build.md) covers the architecture, the MXE image, the feature matrix, local builds, permissions, troubleshooting, security and known limitations.
 
+## Security
+
+Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes. The workflows, the git history, the libarchive builds and the published images are scanned for security problems ([ADR 0014](docs/adr/0014-scan-source-binaries-and-images.md)), and the results are in the repo's code scanning alerts.
+
 ## Status
 
 Work is tracked in [issues](https://github.com/zippy1981/windows-nano-baseimages/issues). Issue #1 is the libarchive build and release system, which the images depend on. Decisions are in [docs/adr](docs/adr/README.md) and plans in [plans](plans/).
