@@ -86,6 +86,7 @@ For libarchive `X.Y.Z`:
 | `vX.Y.Z` | `libarchive-X.Y.Z-windows-x64-static.zip` | `bin/` static `bsdtar`, `bsdcpio`, `bsdcat`, `bsdunzip`; `lib/libarchive.a` and the dependencies' static libraries; `include/`; `lib/pkgconfig`; man pages; licences; manifest |
 | `vX.Y.Z` | `libarchive-X.Y.Z-windows-x64-shared.zip` | `bin/` the tools, `libarchive.dll` and every non-system DLL they need; `lib/libarchive.dll.a`; `include/`; licences; manifest |
 | `static-X.Y.Z` | `libarchive-X.Y.Z-windows-x64-static-tools.zip` | The static tools, `licenses/`, `sources/` and the manifest only |
+| both | `libarchive-X.Y.Z-windows-x64-<package>.cdx.json` | A CycloneDX SBOM of the zip beside it: libarchive and each library linked in, with its CPE, for vulnerability scanners (see [Security](#security)) |
 
 Every zip has one top-level folder named after the zip, with:
 
@@ -219,6 +220,8 @@ No secrets beyond the automatic `GITHUB_TOKEN` are needed. A dispatch made with 
 - The image runs as a non-root user and holds no credentials. The GHCR login uses `GITHUB_TOKEN` and is logged out after the pull.
 - The version input is validated as `X.Y.Z` before use, and reaches shell steps only through `env:`.
 - Checkouts don't persist credentials, and only the `release` job can write to the repo.
+- The `scan` job ([ADR 0014](adr/0014-scan-source-binaries-and-images.md)) fails the build if any `.exe` or `.dll` lacks ASLR (with relocations), 64-bit ASLR or DEP (`scripts/Test-PeHardening.ps1`). It writes a CycloneDX SBOM of each package from its manifest (`scripts/New-LibarchiveSbom.ps1`), and scans it with Grype (`scripts/scan-sbom.sh`). A vulnerability with a fix, high or critical, in a library linked into the static tools fails the build. In the full packages it's reported. The fix is usually an MXE bump. The SBOMs are published next to the zips, and the findings go to code scanning.
+- The static tools contain no OpenSSL code, although the build enables OpenSSL: on Windows libarchive hashes and encrypts with CNG, so the linker drops libcrypto. The full packages still ship OpenSSL's `libcrypto.a` (static) or DLL (shared), so OpenSSL advisories apply to them.
 
 ## Known limitations
 

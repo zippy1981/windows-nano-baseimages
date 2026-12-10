@@ -1,0 +1,151 @@
+# Scans the binaries the nanoserver-base images download: this repo's libarchive static-tools release and the jq, yq,
+# Microsoft Edit and PowerShell releases the Dockerfiles pin (docs/adr/0014). For each tool it downloads the pinned
+# file and checks its SHA-256 (scripts/Save-PinnedTool.ps1), checks every .exe and .dll for ASLR and DEP, writes an
+# SBOM (Syft, or the libarchive manifest), and scans it with Grype.
+#
+# A vulnerability with a fix, high or critical, fails the tool's check, so a pin bump can't bring one in. libarchive
+# is this repo's build, so missing ASLR or DEP fails it too; in the third-party tools it's a warning. Findings go to
+# code scanning, anchored at the tool's SHA-256 pin in its Dockerfile. The weekly run catches advisories published
+# after a pin was set.
+#
+# Only what the Dockerfiles pin in ENV blocks is scanned, because only that ships in an image. The smoke tests' own
+# downloads (tests/archives.json, and the 32-bit 7zr.exe and jq-windows-i386.exe in
+# images/nanoserver-base-wow64/smoke-test.ps1) run in throwaway test containers and never reach a published image.
+# The WoW64 tags add only Windows' own Feature on Demand, which scan-images.yml covers.
+name: Scan binaries
+
+on:
+  pull_request:
+    paths:
+      - images/nanoserver-base/Dockerfile
+      - images/nanoserver-base-pwsh/Dockerfile
+      - scripts/Save-PinnedTool.ps1
+      - scripts/Test-PeHardening.ps1
+      - scripts/New-LibarchiveSbom.ps1
+      - scripts/scan-sbom.sh
+      - .github/workflows/scan-binaries.yml
+  push:
+    branches: [main]
+    paths:
+      - images/nanoserver-base/Dockerfile
+      - images/nanoserver-base-pwsh/Dockerfile
+      - scripts/Save-PinnedTool.ps1
+      - scripts/Test-PeHardening.ps1
+      - scripts/New-LibarchiveSbom.ps1
+      - scripts/scan-sbom.sh
+      - .github/workflows/scan-binaries.yml
+  schedule:
+    - cron: '11 5 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# bash -eo pipefail, so a failure inside a pipeline fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  SYFT_IMAGE: anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+
+jobs:
+  scan:
+    name: Scan ${{ matrix.tool }}
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [libarchive, jq, yq, edit, powershell]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Upload the findings to code scanning
+      security-events: write
+    env:
+      TOOL: ${{ matrix.tool }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download and verify the pinned ${{ matrix.tool }}
+        id: tool
+        shell: pwsh
+        run: |
+          $t = ./scripts/Save-PinnedTool.ps1 -Tool $env:TOOL -OutDirectory "$env:RUNNER_TEMP/tools" -Verbose
+          $t | Format-List | Out-String | Write-Output
+          foreach ($p in 'Version', 'Path', 'Dockerfile', 'Line', 'Cpe') { "$($p.ToLowerInvariant())=$($t.$p)" >> $env:GITHUB_OUTPUT }
+          "**$env:TOOL $($t.Version)**: $($t.Url) (SHA-256 $($t.Sha256), matches $($t.Dockerfile))" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Check exploit mitigations
+        shell: pwsh
+        env:
+          FILES: ${{ steps.tool.outputs.path }}
+        run: |
+          # Third-party files are reported as warnings: this repo can't relink them
+          $exclude = $env:TOOL -eq 'libarchive' ? @() : @('*')
+          $r = ./scripts/Test-PeHardening.ps1 -Path $env:FILES -Exclude $exclude
+          $r | Where-Object Kind -EQ Native | Format-Table Name, DynamicBase, Relocations, HighEntropyVA, NxCompat, ControlFlowGuard, Signed -AutoSize | Out-String -Width 220
+          $lacking = @($r | Where-Object { -not ($_.DynamicBase -and $_.NxCompat -and ($_.Kind -ne 'Native' -or ($_.Relocations -and $_.HighEntropyVA))) })
+          "$(@($r).Count) executables and DLLs checked ($(@($r | Where-Object Kind -EQ Native).Count) native); $($lacking.Count) lack ASLR or DEP." >> $env:GITHUB_STEP_SUMMARY
+
+      # libarchive's binaries carry no package metadata, so its SBOM comes from its manifest, listing only the
+      # libraries whose code is in the executables.
+      - name: Write the SBOM from the libarchive manifest
+        if: matrix.tool == 'libarchive'
+        shell: pwsh
+        env:
+          FILES: ${{ steps.tool.outputs.path }}
+        run: |
+          $dir = (Get-ChildItem -Path $env:FILES -Recurse -Filter manifest.json | Select-Object -First 1).DirectoryName
+          New-Item -ItemType Directory -Path sbom | Out-Null
+          ./scripts/New-LibarchiveSbom.ps1 -ManifestPath "$dir/manifest.json" -OutFile "sbom/$env:TOOL.cdx.json" `
+            -BinaryPath (Get-ChildItem -Path "$dir/*.exe").FullName -Verbose
+
+      # Syft catalogues what it can read from the files (Go modules in yq, .NET packages in PowerShell). The tool itself
+      # is added with its NVD name where it has one.
+      - name: Write the SBOM with Syft
+        if: matrix.tool != 'libarchive'
+        env:
+          FILES: ${{ steps.tool.outputs.path }}
+          VERSION: ${{ steps.tool.outputs.version }}
+          CPE: ${{ steps.tool.outputs.cpe }}
+        run: |
+          # Syft runs as the runner user; the image's /tmp isn't writable by it, so a host folder stands in
+          mkdir -p sbom "${RUNNER_TEMP}/syft-tmp"
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "${RUNNER_TEMP}/syft-tmp:/tmp" \
+            --volume "${FILES}:/scan:ro" --volume "${PWD}/sbom:/out" \
+            "${SYFT_IMAGE}" dir:/scan --source-name "${TOOL}" --source-version "${VERSION}" \
+            --output cyclonedx-json=/out/syft.cdx.json
+          jq --arg n "${TOOL}" --arg v "${VERSION}" --arg c "${CPE}" '
+            if $c == "" then . else
+              .components += [{type: "application", "bom-ref": "pin:\($n)@\($v)", name: $n, version: $v, cpe: $c}]
+            end' sbom/syft.cdx.json >"sbom/${TOOL}.cdx.json"
+          rm sbom/syft.cdx.json
+          echo "$(jq '.components | length' "sbom/${TOOL}.cdx.json") components in the SBOM"
+
+      - name: Scan for known vulnerabilities
+        env:
+          VERSION: ${{ steps.tool.outputs.version }}
+          DOCKERFILE: ${{ steps.tool.outputs.dockerfile }}
+          LINE: ${{ steps.tool.outputs.line }}
+        run: |
+          scripts/scan-sbom.sh --anchor "${DOCKERFILE}:${LINE}" --category "binaries/${TOOL}" \
+            --title "${TOOL} ${VERSION}" --fail-on high "sbom/${TOOL}.cdx.json" "results/${TOOL}.sarif"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && hashFiles('sbom/*.cdx.json') != ''
+        with:
+          name: sbom-${{ matrix.tool }}
+          path: sbom/*.cdx.json
+          retention-days: 14
+
+      - name: Upload to code scanning
+        if: always() && hashFiles('results/*.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results
