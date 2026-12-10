@@ -240,6 +240,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      # Signed build provenance for the packages (step "Attest the packages"), on this job only
+      id-token: write
+      attestations: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -281,6 +284,16 @@ jobs:
           # shellcheck disable=SC2016 # literal Markdown fences
           printf 'The static command-line tools (%s) from libarchive %s, with their licences. The full packages are in the v%s release.\n\n%s\n\n```text\n%s\n```\n' \
             "$(jq -r '.tools | join(", ")' "${m}")" "${VERSION}" "${VERSION}" "${common}" "${tools_sum}" >notes-static.md
+
+      # Signed provenance tying each package to this workflow run and commit (docs/adr/0014). Verify a download with
+      #   gh attestation verify <zip> --repo zippy1981/windows-nano-baseimages
+      - name: Attest the packages
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            out/libarchive-${{ env.VERSION }}-windows-x64-static.zip
+            out/libarchive-${{ env.VERSION }}-windows-x64-shared.zip
+            out/libarchive-${{ env.VERSION }}-windows-x64-static-tools.zip
 
       - name: Publish v${{ env.VERSION }} and static-${{ env.VERSION }}
         run: |

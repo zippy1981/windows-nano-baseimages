@@ -13,7 +13,9 @@ belongs with that project. Tell us too if the images need a new version.
 ## What is supported
 
 Only the latest release of each kind (`vX.Y.Z` and `static-X.Y.Z`), and the current `ltsc2019`, `ltsc2022`
-and `ltsc2025` tags (with and without `-pwsh`), get fixes. Older tags aren't rebuilt.
+and `ltsc2025` tags (with and without `-pwsh`) and `ltsc2025-wow64` and `ltsc2025-pwsh-wow64`, get fixes.
+Older tags aren't rebuilt. Release packages built since [ADR 0014](docs/adr/0014-scan-source-binaries-and-images.md)
+carry signed build provenance: check a download with `gh attestation verify <zip> --repo zippy1981/windows-nano-baseimages`.
 
 ## How this repo is scanned
 
