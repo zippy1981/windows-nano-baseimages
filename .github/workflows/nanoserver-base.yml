@@ -86,6 +86,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # Jobs that are cancelled or killed never reach their Cleanup step, so their images stay on the shared daemon.
+      # This removes this repo's CI images and the downstream test's image that are older than 12 hours. The age limit
+      # keeps it away from a concurrent job's images; it skips anything a container uses, and never touches
+      # zippy1981/*, mcr.microsoft.com/* or the runner images. A failure here must not fail the job.
+      - name: Sweep stale CI images
+        continue-on-error: true
+        run: ./scripts/Remove-DockerArtifacts.ps1 -TagLike 'nanoserver-base:ci-*', 'nanoserver-base-downstream-test:*' -OlderThanHours 12
+
       - name: Pull and pin the base images (ltsc${{ matrix.windows-version }})
         run: |
           # Each run builds on the digest it pulled, and the published image records it in its labels
@@ -198,11 +206,20 @@ jobs:
       - name: Cleanup
         if: always()
         run: |
-          foreach ($image in $env:PWSH_WOW64_IMAGE, $env:WOW64_IMAGE, $env:PWSH_LTS_IMAGE, $env:PWSH_IMAGE, $env:IMAGE) {
+          $images = $env:PWSH_WOW64_IMAGE, $env:WOW64_IMAGE, $env:PWSH_LTS_IMAGE, $env:PWSH_IMAGE, $env:IMAGE
+          # The downstream test labels its image with the base it was built on (smoke-parent), so one that was killed
+          # before its own cleanup ran is found here. Publish-Image.ps1 builds a <image>-labelled copy of each image.
+          $derived = @(docker image ls --filter "label=com.zippy1981.smoke-parent=$env:IMAGE" --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ })
+          $failed = @()
+          foreach ($image in $derived + $images + ($images | ForEach-Object { "$_-labelled" })) {
             docker ps -a --filter "ancestor=$image" -q | ForEach-Object { docker rm -f $_ }
+            if (-not (docker image ls -q $image)) { continue }
             # --no-prune keeps the untagged parent layers, which are the build cache for the next run on this daemon
-            docker rmi -f --no-prune $image 2>$null
+            docker rmi -f --no-prune $image
+            if ($LASTEXITCODE) { $failed += $image }
           }
+          # Show a failed removal (a Docker storage error, say) instead of hiding it. The next job's sweep retries it.
+          if ($failed) { Write-Host "::warning::Cleanup could not remove $($failed -join ', ')" }
           exit 0
 
   notify-demos:

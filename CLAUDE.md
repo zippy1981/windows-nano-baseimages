@@ -39,6 +39,7 @@ This repo shares a Windows host with `windows-nano-demos`, whose self-hosted run
 
 - Never `docker system prune`, `image prune` or `builder prune`. Remove only containers and images you created, by name (the `safe-docker-cleanup` skill).
 - Don't touch the `DEARING-HP-Z-nano*` containers, or images under `zippy1981/` that you didn't build in this session.
+- **CI sweeps its own leftovers.** Cancelled or killed jobs skip their Cleanup step, so the build job starts with `Remove-DockerArtifacts.ps1 -TagLike 'nanoserver-base:ci-*', 'nanoserver-base-downstream-test:*' -OlderThanHours 12`. It never touches `zippy1981/*`, `mcr.microsoft.com/*`, runner images, or an image any container uses, and the age limit keeps it off a concurrent job's images.
 - **Don't switch Docker Desktop between Windows and Linux containers.** Switching takes the windows-nano-demos runners offline. Releases and the MXE image build on GitHub-hosted `ubuntu-latest` runners. For local Linux work (linters, trying `build-libarchive.sh`), the WSL distro's own Docker Engine is a separate engine that's safe to use. It also runs the user's devcontainers, so label everything you create there. Before any container work, use the `host-capabilities` skill: it finds out which engines this host has and routes the task (`docs/adr/0010`).
 - Don't change host settings, services, firewall, DNS, hosts files or certificate stores without asking. Never read, print or store tokens. Runner registration tokens are passed by the user at run time.
 
