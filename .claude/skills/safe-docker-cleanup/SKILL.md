@@ -23,6 +23,16 @@ Name everything you create with one unique prefix, for example `cgo-exp-`, `mysq
 - **`-IncludeParents`:** use it only for images built from bases nothing else uses, such as a throwaway experiment.
 - **Refusals:** the script refuses prefixes shorter than 4 characters and any prefix that overlaps the runners (`DEARING-HP-Z-nano*`), the runner and cache images, `zippy1981/` or `mcr.microsoft.com`.
 
+## The stale CI sweep
+
+Cancelled or killed CI jobs never reach their Cleanup step, so the build job begins with:
+
+```pwsh
+./scripts/Remove-DockerArtifacts.ps1 -TagLike 'nanoserver-base:ci-*', 'nanoserver-base-downstream-test:*' -OlderThanHours 12 -WhatIf
+```
+
+It untags images that match a pattern and are older than the limit (the newer of created and last-tagged, because a cached rebuild keeps its old creation time). It skips `zippy1981/*`, `mcr.microsoft.com/*`, the runner and cache images, and any image a container (even a stopped one) was created from. It never uses `-f`, and the limit is at least 1 hour. Windows engine only.
+
 ## The Linux engine
 
 The host also has a Linux engine: the WSL distro's own Docker, which the `host-capabilities` skill finds. The user's devcontainers run there. On that engine, name everything `claude-<task>-<tag>` and label it `com.zippy1981.created-by=claude-code` (the `host-capabilities` skill). Then clean up with `-Engine Linux`:

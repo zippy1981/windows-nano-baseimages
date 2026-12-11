@@ -94,7 +94,7 @@ try {
     $started = Get-Date
     # Hyper-V isolated builds default to 1 GB of memory
     docker build --memory 4g --build-arg WINDOWS_VERSION=$WindowsVersion --build-arg BASE_IMAGE=$BaseImage `
-        --build-arg DOWNLOAD_IMAGE=$DownloadImage -t $image $PSScriptRoot
+        --build-arg DOWNLOAD_IMAGE=$DownloadImage --label "com.zippy1981.smoke-parent=$BaseImage" -t $image $PSScriptRoot
     if ($LASTEXITCODE) { throw "docker build of the downstream test image failed: $LASTEXITCODE" }
     Write-Host "Built $image in $([int]((Get-Date) - $started).TotalSeconds) s"
 
