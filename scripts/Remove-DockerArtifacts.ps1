@@ -77,13 +77,21 @@ if ($PSCmdlet.ParameterSetName -eq 'Stale') {
     # Shared infrastructure that the sweep never touches, whatever the patterns match
     $neverTouch = @('DEARING-HP-Z-nano', 'windows-nano-gh-runner', 'windows-nano-artifact-cache', 'zippy1981/', 'mcr.microsoft.com')
     # The image IDs that any container, running or stopped, was created from
-    $inUse = @(docker ps -a -q --no-trunc | ForEach-Object { docker inspect --format '{{.Image}}' $_ }) | Where-Object { $_ }
+    # A concurrent job can remove a container between the listing and the inspect; a container that's gone uses no
+    # image, so its "no such object" error is dropped
+    $inUse = @(docker ps -a -q --no-trunc | ForEach-Object { docker inspect --format '{{.Image}}' $_ 2>$null }) | Where-Object { $_ }
+    $matched = 0
+    $removed = 0
     $limit = [TimeSpan]::FromHours($OlderThanHours)
     $now = [DateTimeOffset]::UtcNow
 
     # Docker prints up to 9 fractional digits and .NET reads 7
     function ConvertTo-Time([string]$Text) {
-        [DateTimeOffset]::Parse(($Text.Trim() -replace '(\.\d{7})\d+', '$1'), [Globalization.CultureInfo]::InvariantCulture)
+        # .Created is RFC 3339 (2026-12-11T19:41:54.968086600Z). .Metadata.LastTagTime is Go's time.String():
+        # 2026-12-11 14:41:54.9680866 -0500 EST, or 0001-01-01 00:00:00 +0000 UTC for an image never tagged.
+        # Drop the zone name, put a colon in the offset, and keep the 7 fractional digits .NET reads.
+        $t = $Text.Trim() -replace '\s+[A-Za-z]{2,5}$', '' -replace '([+-]\d{2})(\d{2})$', '$1:$2' -replace '(\.\d{7})\d+', '$1'
+        [DateTimeOffset]::Parse($t, [Globalization.CultureInfo]::InvariantCulture)
     }
 
     foreach ($line in docker images --no-trunc --format '{{.ID}}|{{.Repository}}:{{.Tag}}') {
@@ -91,19 +99,23 @@ if ($PSCmdlet.ParameterSetName -eq 'Stale') {
         if ($image -like '*<none>*') { continue }
         if (-not ($TagLike | Where-Object { $image -like $_ })) { continue }
         if ($neverTouch | Where-Object { $image.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) { continue }
+        $matched++
         if ($id -in $inUse) { Write-Information -InformationAction Continue "keeping ${image}: a container uses it"; continue }
 
         $times = (docker image inspect --format '{{.Created}}|{{.Metadata.LastTagTime}}' $image) -split '\|'
         if ($LASTEXITCODE -or $times.Count -ne 2) { Write-Warning "can't inspect $image, skipping it"; continue }
-        $newest = ($times | ForEach-Object { ConvertTo-Time $_ } | Sort-Object -Descending | Select-Object -First 1)
+        try { $newest = ($times | ForEach-Object { ConvertTo-Time $_ } | Sort-Object -Descending | Select-Object -First 1) }
+        catch { Write-Warning "can't read the times of $image ($($_.Exception.Message)); skipping it"; continue }
         $age = $now - $newest
         if ($age -le $limit) { Write-Information -InformationAction Continue "keeping ${image}: $([math]::Round($age.TotalHours, 1)) hours old"; continue }
         if ($PSCmdlet.ShouldProcess($image, 'docker rmi --no-prune')) {
             docker rmi --no-prune $image | Out-Null
             if ($LASTEXITCODE) { Write-Warning "couldn't remove $image (exit $LASTEXITCODE); it may be in use or already gone" }
-            else { Write-Information -InformationAction Continue "removed stale image $image ($([math]::Round($age.TotalHours, 1)) hours old)" }
+            else { Write-Information -InformationAction Continue "removed stale image $image ($([math]::Round($age.TotalHours, 1)) hours old)"; $removed++ }
         }
     }
+    # Always one line, so the log shows the sweep ran even when it had nothing to do
+    Write-Information -InformationAction Continue "stale sweep ($($TagLike -join ', '), older than $OlderThanHours hours): $matched matching images, $removed removed"
     return
 }
 

@@ -48,7 +48,11 @@ Describe 'Remove-DockerArtifacts' {
                     $image = $hostState.Images | Where-Object Name -EQ $args[-1]
                     # Docker prints nanosecond precision and a zero LastTagTime for an image that was never tagged
                     $created = $now.AddHours(-$image.Age).ToString('yyyy-MM-ddTHH:mm:ss.fffffff') + '99Z'
-                    $tagged = if ($null -eq $image.TagAge) { '0001-01-01T00:00:00Z' } else { $now.AddHours(-$image.TagAge).ToString('o') }
+                    # .Metadata.LastTagTime as Docker on Windows prints it, Go's time.String(), with an offset like -0500 and a zone name
+                    $tagged = if ($null -eq $image.TagAge) { '0001-01-01 00:00:00 +0000 UTC' } else {
+                        $t = $now.AddHours(-$image.TagAge).ToOffset([TimeSpan]::FromHours(-5))
+                        $t.ToString('yyyy-MM-dd HH:mm:ss.fffffff') + ' -0500 EST'
+                    }
                     "$created|$tagged"
                 }
                 'rm' { }
