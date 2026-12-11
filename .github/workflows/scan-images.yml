@@ -26,6 +26,7 @@ on:
   pull_request:
     paths:
       - scripts/scan-sbom.sh
+      - .grype.yaml
       - .github/workflows/scan-images.yml
 
 permissions: {}
@@ -164,11 +165,18 @@ jobs:
           echo "- SBOM: $(jq '.components | length' "sbom/${TAG}-added.cdx.json") components from this repo, $(jq '.components | length' "sbom/${TAG}-windows.cdx.json") from Windows" >>"${GITHUB_STEP_SUMMARY}"
 
       - name: Scan what this repo adds
+        env:
+          # These scans read the tags already published on Docker Hub, not what a pull request builds, so on a pull
+          # request they only report: a finding there is for main's next publish to fix, not the pull request
+          # (docs/adr/0014). The scheduled run and the run after each publish still fail on a high finding.
+          FAIL_ON: ${{ github.event_name == 'pull_request' && 'none' || 'high' }}
         run: |
           # shellcheck disable=SC2016 # a literal ${BASE_IMAGE}, as the Dockerfile writes it
           line=$(grep -n '^FROM \${BASE_IMAGE}' "${DOCKERFILE}" | cut -d: -f1)
-          scripts/scan-sbom.sh --anchor "${DOCKERFILE}:${line}" --category "images/${TAG}" \
-            --title "${TAG}: what this repo adds" --fail-on high "sbom/${TAG}-added.cdx.json" "results/${TAG}.sarif"
+          fail=()
+          if [[ ${FAIL_ON} != none ]]; then fail=(--fail-on "${FAIL_ON}"); fi
+          scripts/scan-sbom.sh --anchor "${DOCKERFILE}:${line}" --category "images/${TAG}" --config .grype.yaml \
+            --title "${TAG}: what this repo adds" "${fail[@]}" "sbom/${TAG}-added.cdx.json" "results/${TAG}.sarif"
 
       # Informational, so it never fails the job, and its SARIF isn't uploaded
       - name: Scan Windows' own files

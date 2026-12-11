@@ -23,6 +23,7 @@ on:
       - scripts/Test-PeHardening.ps1
       - scripts/New-LibarchiveSbom.ps1
       - scripts/scan-sbom.sh
+      - .grype.yaml
       - .github/workflows/scan-binaries.yml
   push:
     branches: [main]
@@ -33,6 +34,7 @@ on:
       - scripts/Test-PeHardening.ps1
       - scripts/New-LibarchiveSbom.ps1
       - scripts/scan-sbom.sh
+      - .grype.yaml
       - .github/workflows/scan-binaries.yml
   schedule:
     - cron: '11 5 * * 1'
@@ -58,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [libarchive, jq, yq, edit, powershell]
+        tool: [libarchive, jq, yq, edit, powershell, powershell-lts]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -134,7 +136,7 @@ jobs:
           DOCKERFILE: ${{ steps.tool.outputs.dockerfile }}
           LINE: ${{ steps.tool.outputs.line }}
         run: |
-          scripts/scan-sbom.sh --anchor "${DOCKERFILE}:${LINE}" --category "binaries/${TOOL}" \
+          scripts/scan-sbom.sh --anchor "${DOCKERFILE}:${LINE}" --category "binaries/${TOOL}" --config .grype.yaml \
             --title "${TOOL} ${VERSION}" --fail-on high "sbom/${TOOL}.cdx.json" "results/${TOOL}.sarif"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

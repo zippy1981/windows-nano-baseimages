@@ -46,6 +46,12 @@ Alongside the scans, the workflows are hardened:
 
 The scanners report. Fixes go through the usual pull requests: a tool pin bump, an MXE bump for a linked library, or a rebuild on a newer base.
 
+Amended 2026-12-11, after the PowerShell advisories of December 2026:
+
+- **A finding shown not to apply can be suppressed, narrowly.** The suppression goes in a rule in `.grype.yaml`, which `scripts/scan-sbom.sh --config` passes to Grype. Each rule names one advisory, one package and one file location, and gives the evidence in its `reason` and in a comment. The scan summary lists every suppressed finding with its reason, so suppressions are never silent. A rule is removed as soon as its reason stops being true. The first rules cover the private copies of `System.Text.Json` and `Microsoft.Bcl.Cryptography` 10.0.14 in PowerShell 7.7's bundled PSResourceGet: PowerShell runs on .NET 11 and was shown to load the runtime's own `System.Text.Json` instead.
+- **On a pull request, the image scans only report.** They read the tags already published on Docker Hub, not what the pull request builds, so their findings aren't the pull request's to fix. The scheduled scan and the scan after each publish still fail on a fixable high finding. The binary scans check the pinned downloads a pull request changes, so they still fail there.
+- **The binary scan covers both PowerShell release lines** (`powershell` and `powershell-lts`, ADR 0015).
+
 ## Consequences
 
 - New advisories show up in code scanning within a week, without anyone checking upstream by hand.

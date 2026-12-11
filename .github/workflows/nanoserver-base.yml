@@ -13,6 +13,8 @@ on:
       - 'images/nanoserver-base-pwsh/**'
       - 'images/nanoserver-base-wow64/**'
       - 'tests/**'
+      # The publish script decides the tags, so a change to it must publish
+      - 'scripts/Publish-Image.ps1'
       - '.github/workflows/nanoserver-base.yml'
   pull_request:
     branches: [main]
@@ -21,6 +23,7 @@ on:
       - 'images/nanoserver-base-pwsh/**'
       - 'images/nanoserver-base-wow64/**'
       - 'tests/**'
+      - 'scripts/Publish-Image.ps1'
       - '.github/workflows/nanoserver-base.yml'
   schedule:
     # Tuesdays after Patch Tuesday's usual release time; a version whose published base is current is skipped

@@ -15,6 +15,8 @@
 #   --title <text>          The heading of the Markdown summary. Defaults to the SBOM's file name.
 #   --fail-on <severity>    Exit 1 if any vulnerability that has a fixed version is this severe or worse:
 #                           negligible, low, medium, high or critical. Without it, the script only reports.
+#   --config <file>         A Grype config, such as the repo's .grype.yaml, whose ignore rules suppress findings
+#                           shown not to apply (docs/adr/0014). Suppressed findings are still listed in the summary.
 #   -h, --help              Show this help.
 #
 # Environment:
@@ -31,7 +33,7 @@ die() { echo "error: $*" >&2; exit 2; }
 
 grype_image=${GRYPE_IMAGE:-anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c}
 db_cache=${GRYPE_DB_CACHE:-${RUNNER_TEMP:-/tmp}/grype-db}
-anchor='' category='' title='' fail_on=''
+anchor='' category='' title='' fail_on='' config=''
 
 positional=()
 while [[ $# -gt 0 ]]; do
@@ -40,6 +42,7 @@ while [[ $# -gt 0 ]]; do
         --category) category=${2:?--category needs a value}; shift 2 ;;
         --title) title=${2:?--title needs a value}; shift 2 ;;
         --fail-on) fail_on=${2:?--fail-on needs a value}; shift 2 ;;
+        --config) config=${2:?--config needs a value}; shift 2 ;;
         -h | --help) usage; exit 0 ;;
         -*) die "unknown option $1 (see --help)" ;;
         *) positional+=("$1"); shift ;;
@@ -49,6 +52,7 @@ done
 sbom=${positional[0]}
 sarif=${positional[1]}
 [[ -f ${sbom} ]] || die "${sbom} not found"
+[[ -z ${config} || -f ${config} ]] || die "${config} not found"
 for tool in docker jq; do command -v "${tool}" >/dev/null || die "${tool} is required"; done
 
 severities=(negligible low medium high critical)
@@ -71,13 +75,18 @@ report=${out_dir}/$(basename "${sarif}" .sarif).grype.json
 mkdir -p "${db_cache}"
 tmp=$(mktemp -d)
 trap 'rm -rf "${tmp}"' EXIT
+config_args=()
+if [[ -n ${config} ]]; then
+    cp "${config}" "${tmp}/grype-config.yaml"
+    config_args=(--config /tmp/grype-config.yaml)
+fi
 
 # Grype runs as the calling user, so the reports it writes stay ours. The image's own /tmp isn't writable by that
 # user, and Grype unpacks its database there, so a host folder stands in for it. No --quiet: that hides errors too.
 docker run --rm --user "$(id -u):$(id -g)" \
     --volume "${sbom_dir}:/sbom:ro" --volume "${out_dir}:/out" --volume "${db_cache}:/db" --volume "${tmp}:/tmp" \
     --env HOME=/tmp --env GRYPE_DB_CACHE_DIR=/db --env GRYPE_CHECK_FOR_APP_UPDATE=false \
-    "${grype_image}" "sbom:/sbom/${sbom_name}" \
+    "${grype_image}" "sbom:/sbom/${sbom_name}" "${config_args[@]}" \
     --output "json=/out/$(basename "${report}")" --output "sarif=/out/$(basename "${sarif}").raw" \
     || die "grype failed on ${sbom}"
 
@@ -110,6 +119,13 @@ summary=$(jq -r --arg title "${title}" '
             ""
        end)
 ' "${report}")
+# Findings an ignore rule suppressed, with the rule's reason, so a suppression is never silent
+ignored=$(jq -r '
+    [.ignoredMatches[]? | "| \(.artifact.name) | \(.artifact.version) | \(.vulnerability.id) | \(.vulnerability.severity) | \([.appliedIgnoreRules[]?.reason // empty] | unique | join("; ")) |"]
+    | unique | if length == 0 then empty
+      else "Suppressed by the Grype config:\n\n| Package | Version | Vulnerability | Severity | Why |\n| --- | --- | --- | --- | --- |", .[], "" end
+' "${report}")
+[[ -n ${ignored} ]] && summary+=$'\n'"${ignored}"
 echo "${summary}"
 [[ -n ${GITHUB_STEP_SUMMARY:-} ]] && echo "${summary}" >>"${GITHUB_STEP_SUMMARY}"
 
