@@ -1,7 +1,9 @@
 # nanoserver-base-pwsh: nanoserver-base (bsdtar, jq, yq, Microsoft Edit) plus PowerShell 7 on Nano Server.
 #
-# Published as zippy1981/nanoserver-base:ltsc<version>-pwsh. PowerShell is in C:\Program Files\PowerShell\7,
-# which is added to the machine PATH after C:\tools\bin.
+# Published as zippy1981/nanoserver-base:ltsc<version>-pwsh with PowerShell's newest stable release, and as
+# ltsc<version>-pwshlts with its newest LTS release (POWERSHELL_CHANNEL below, docs/adr/0015). Both are also tagged
+# ltsc<version>-pwsh<pwsh-version>. PowerShell is in C:\Program Files\PowerShell\7, which is added to the machine PATH
+# after C:\tools\bin.
 #
 # Licensing: PowerShell's licence (MIT) and third-party notices are in C:\Program Files\PowerShell\7 (LICENSE.txt
 # and ThirdPartyNotices.txt), as shipped in the release zip. The base image's licences are in C:\tools\licenses.
@@ -23,16 +25,27 @@ FROM ${DOWNLOAD_IMAGE} AS download
 
 SHELL ["powershell", "-NoLogo", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
 
-# PowerShell 7: https://github.com/PowerShell/PowerShell/releases
+# PowerShell 7: https://github.com/PowerShell/PowerShell/releases. Two release lines are pinned, each updated by
+# watch-tool-versions.yml from PowerShell's tools/metadata.json: the newest stable release (StableReleaseTag) and the
+# newest LTS release (LTSReleaseTag).
 ENV POWERSHELL_VERSION=7.7.1 \
     POWERSHELL_SHA256=8f4c3878c8da9a5a599c23294fd585ab3c4269a4ec140cf18b7904cdca132a48
+ENV POWERSHELL_LTS_VERSION=7.6.11 \
+    POWERSHELL_LTS_SHA256=6be9b24d7675e053209e4c7a388f01524d95c8eb083523b45ee40523d91a463a
 
-RUN $zip = 'C:\download\PowerShell.zip'; \
+# Which pinned release line to install: stable (the default, published as ltsc<version>-pwsh) or lts (published as
+# ltsc<version>-pwshlts). Set with --build-arg POWERSHELL_CHANNEL=lts.
+ARG POWERSHELL_CHANNEL=stable
+
+RUN if (${env:POWERSHELL_CHANNEL} -eq 'lts') { $version = ${env:POWERSHELL_LTS_VERSION}; $sha256 = ${env:POWERSHELL_LTS_SHA256} } \
+    elseif (${env:POWERSHELL_CHANNEL} -eq 'stable') { $version = ${env:POWERSHELL_VERSION}; $sha256 = ${env:POWERSHELL_SHA256} } \
+    else { throw ('POWERSHELL_CHANNEL must be stable or lts, not ' + ${env:POWERSHELL_CHANNEL}) }; \
+    $zip = 'C:\download\PowerShell.zip'; \
     New-Item -ItemType Directory -Path C:\download | Out-Null; \
-    curl.exe -fsSL --retry 5 --retry-delay 5 -o $zip ('https://github.com/PowerShell/PowerShell/releases/download/v' + ${env:POWERSHELL_VERSION} + '/PowerShell-' + ${env:POWERSHELL_VERSION} + '-win-x64.zip'); \
+    curl.exe -fsSL --retry 5 --retry-delay 5 -o $zip ('https://github.com/PowerShell/PowerShell/releases/download/v' + $version + '/PowerShell-' + $version + '-win-x64.zip'); \
     if ($LASTEXITCODE) { throw ('curl failed: ' + $LASTEXITCODE) }; \
     $hash = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash; \
-    if ($hash -ne ${env:POWERSHELL_SHA256}.ToUpperInvariant()) { throw ('SHA-256 mismatch for PowerShell.zip: ' + $hash) }; \
+    if ($hash -ne $sha256.ToUpperInvariant()) { throw ('SHA-256 mismatch for PowerShell ' + $version + ': ' + $hash) }; \
     Expand-Archive -Path $zip -DestinationPath 'C:\pwsh'; \
     if (-not (Test-Path C:\pwsh\pwsh.exe) -or -not (Test-Path C:\pwsh\LICENSE.txt)) { throw 'PowerShell.zip did not contain pwsh.exe and LICENSE.txt' }
 

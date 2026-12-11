@@ -14,7 +14,8 @@ The download URLs below mirror the Dockerfiles' RUN steps. If one drifts, the do
 rather than scanning the wrong file.
 
 .PARAMETER Tool
-The tools to fetch: libarchive, jq, yq, edit, powershell. Defaults to all.
+The tools to fetch: libarchive, jq, yq, edit, powershell, powershell-lts (PowerShell's LTS release line, the
+POWERSHELL_LTS_* pin, docs/adr/0015). Defaults to all.
 
 .PARAMETER OutDirectory
 Where to put them: one folder per tool, holding the download and what it unpacked to.
@@ -29,8 +30,8 @@ Dockerfile and the line of the tool's SHA-256 pin), and Cpe (the NVD name of the
 [CmdletBinding()]
 [OutputType([pscustomobject])]
 param(
-    [ValidateSet('libarchive', 'jq', 'yq', 'edit', 'powershell')]
-    [string[]] $Tool = @('libarchive', 'jq', 'yq', 'edit', 'powershell'),
+    [ValidateSet('libarchive', 'jq', 'yq', 'edit', 'powershell', 'powershell-lts')]
+    [string[]] $Tool = @('libarchive', 'jq', 'yq', 'edit', 'powershell', 'powershell-lts'),
 
     [Parameter(Mandatory)]
     [string] $OutDirectory
@@ -56,6 +57,9 @@ $tools = [ordered]@{
         Url = 'https://github.com/microsoft/edit/releases/download/v{0}/edit-{0}-x86_64-windows.zip'
         Cpe = '' }
     powershell = @{ Dockerfile = 'images/nanoserver-base-pwsh/Dockerfile'; Prefix = 'POWERSHELL'; File = 'PowerShell.zip'
+        Url = 'https://github.com/PowerShell/PowerShell/releases/download/v{0}/PowerShell-{0}-win-x64.zip'
+        Cpe = 'cpe:2.3:a:microsoft:powershell:{0}:*:*:*:*:*:*:*' }
+    'powershell-lts' = @{ Dockerfile = 'images/nanoserver-base-pwsh/Dockerfile'; Prefix = 'POWERSHELL_LTS'; File = 'PowerShell.zip'
         Url = 'https://github.com/PowerShell/PowerShell/releases/download/v{0}/PowerShell-{0}-win-x64.zip'
         Cpe = 'cpe:2.3:a:microsoft:powershell:{0}:*:*:*:*:*:*:*' }
 }
