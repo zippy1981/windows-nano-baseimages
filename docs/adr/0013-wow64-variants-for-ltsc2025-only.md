@@ -29,6 +29,7 @@ We will install the WOWSupport Feature on Demand with DISM and publish two more 
 | `ltsc2025-wow64-<os-build>-<sha7>` | No | `ltsc2025` plus WOWSupport |
 | `ltsc2025-pwsh-wow64` | Yes | `ltsc2025-pwsh` plus WOWSupport |
 | `ltsc2025-pwsh-wow64-<os-build>-<sha7>` | No | `ltsc2025-pwsh` plus WOWSupport |
+| `ltsc2025-pwsh<pwsh-ver>-wow64`, for example `ltsc2025-pwsh7.7.1-wow64` | Yes, on a rebuild of the same PowerShell version | `ltsc2025-pwsh<pwsh-ver>` plus WOWSupport (added 2026-12-11) |
 
 The suffix comes last, after `-pwsh`, like the existing scheme, so `ltsc2025-pwsh` and `ltsc2025-pwsh-wow64` sort together.
 
