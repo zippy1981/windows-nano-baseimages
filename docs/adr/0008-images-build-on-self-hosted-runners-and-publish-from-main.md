@@ -22,6 +22,7 @@ We will publish to Docker Hub as `zippy1981/nanoserver-base` only from `main`, t
 | `ltsc2019`, `ltsc2022`, `ltsc2025` | Yes | The base image |
 | `ltsc<ver>-<os-build>-<sha7>`, for example `ltsc2025-10.0.26100.6899-1a2b3c4` | No | The base image |
 | `ltsc<ver>-pwsh` | Yes | The base image plus PowerShell 7 |
+| `ltsc<ver>-pwshlts`, `ltsc<ver>-pwshlts-<os-build>-<sha7>` | Yes, No | The base image plus PowerShell's LTS release ([ADR 0015](0015-build-one-pwsh-image-per-powershell-release-line.md), added 2026-12-11) |
 | `ltsc<ver>-pwsh-<os-build>-<sha7>` | No | The base image plus PowerShell 7 |
 | `ltsc<ver>-pwsh<pwsh-ver>`, for example `ltsc2022-pwsh7.6.11` | Yes, on a rebuild of the same PowerShell version | The base image plus that PowerShell version, read by running `pwsh` in the tested image (added 2026-12-11) |
 

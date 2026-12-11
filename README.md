@@ -7,7 +7,8 @@ Production-quality Windows Nano Server base images for ltsc2019, ltsc2022 and lt
 | Image | Tags | What's in it |
 | --- | --- | --- |
 | [`zippy1981/nanoserver-base`](images/nanoserver-base/README.md) | `ltsc2019`, `ltsc2022`, `ltsc2025` | Nano Server with `tar` (libarchive bsdtar), `bsdcpio`, `bsdcat`, `bsdunzip`, `jq`, `yq` and `edit` first on `PATH`, and the [Visual C++ runtime DLLs](#visual-c-runtime-dlls) in `System32` |
-| `zippy1981/nanoserver-base` | `ltsc2019-pwsh`, `ltsc2022-pwsh`, `ltsc2025-pwsh` | The same, plus PowerShell 7 |
+| `zippy1981/nanoserver-base` | `ltsc2019-pwsh`, `ltsc2022-pwsh`, `ltsc2025-pwsh` | The same, plus PowerShell 7's newest stable release |
+| `zippy1981/nanoserver-base` | `ltsc2019-pwshlts`, `ltsc2022-pwshlts`, `ltsc2025-pwshlts` | The same, plus PowerShell 7's newest LTS release ([ADR 0015](docs/adr/0015-build-one-pwsh-image-per-powershell-release-line.md)) |
 | [`zippy1981/nanoserver-base`](images/nanoserver-base-wow64/README.md) | `ltsc2025-wow64`, `ltsc2025-pwsh-wow64` | `ltsc2025` and `ltsc2025-pwsh` plus WoW64, so 32-bit console programs run. ltsc2025 only ([ADR 0013](docs/adr/0013-wow64-variants-for-ltsc2025-only.md)). |
 
 Each tag also has an immutable `ltsc<ver>[-pwsh][-wow64]-<os-build>-<sha7>` form ([ADR 0008](docs/adr/0008-images-build-on-self-hosted-runners-and-publish-from-main.md)). The PowerShell images are also tagged with their PowerShell version, `ltsc<ver>-pwsh<pwsh-ver>` (for example `ltsc2022-pwsh7.6.11`) and `ltsc2025-pwsh<pwsh-ver>-wow64`, so you can stay on one PowerShell release while the Nano Server base keeps updating.

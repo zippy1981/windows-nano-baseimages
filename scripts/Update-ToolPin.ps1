@@ -14,8 +14,13 @@ Pull requests and pushes made with GITHUB_TOKEN don't start pull_request or push
 started with workflow_dispatch, which does. Their check runs are on the branch's head commit, so they count for the
 pull request.
 
+PowerShell has two pins, one per release line (docs/adr/0015): powershell follows PowerShell's newest stable release
+and powershell-lts its newest LTS release, both read from PowerShell's tools/metadata.json (StableReleaseTag and
+LTSReleaseTag) rather than from whichever release was published last, because PowerShell ships patches for both
+lines on the same day.
+
 .PARAMETER Tool
-Only check these tools. Defaults to all: libarchive, jq, yq, edit, powershell.
+Only check these tools. Defaults to all: libarchive, jq, yq, edit, powershell, powershell-lts.
 
 .PARAMETER DryRun
 Report what would change, and change nothing (no files, git, or GitHub writes).
@@ -26,8 +31,8 @@ Report what would change, and change nothing (no files, git, or GitHub writes).
 [CmdletBinding()]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'CI log output and GitHub workflow commands (::error::) go to the host on purpose')]
 param(
-    [ValidateSet('libarchive', 'jq', 'yq', 'edit', 'powershell')]
-    [string[]] $Tool = @('libarchive', 'jq', 'yq', 'edit', 'powershell'),
+    [ValidateSet('libarchive', 'jq', 'yq', 'edit', 'powershell', 'powershell-lts')]
+    [string[]] $Tool = @('libarchive', 'jq', 'yq', 'edit', 'powershell', 'powershell-lts'),
 
     [switch] $DryRun
 )
@@ -58,6 +63,27 @@ function Get-UrlSha256([string] $Uri) {
         (Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant()
     }
     finally { Remove-Item $file }
+}
+
+function Get-PowerShellPin([ValidateSet('stable', 'lts')] [string] $Line, [string] $Prefix) {
+    # PowerShell's own record of its current releases: StableReleaseTag is the newest stable release, LTSReleaseTag
+    # lists the newest LTS release
+    $metadata = Invoke-RestMethod -Uri 'https://raw.githubusercontent.com/PowerShell/PowerShell/master/tools/metadata.json' -MaximumRetryCount 3
+    $tag = if ($Line -eq 'lts') { @($metadata.LTSReleaseTag)[0] } else { $metadata.StableReleaseTag }
+    if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "PowerShell's metadata.json has no $Line release tag like vX.Y.Z: '$tag'" }
+    $v = $Matches[1]
+    # hashes.sha256 is UTF-16
+    $file = New-TemporaryFile
+    try {
+        Invoke-WebRequest -Uri "https://github.com/PowerShell/PowerShell/releases/download/$tag/hashes.sha256" -OutFile $file -MaximumRetryCount 3
+        $sums = Get-Content -Raw -Path $file
+    }
+    finally { Remove-Item $file }
+    if ($sums -notmatch "(?m)^([0-9a-fA-F]{64})\s+\*?PowerShell-$([regex]::Escape($v))-win-x64\.zip\s*$") { throw "PowerShell-$v-win-x64.zip is not in hashes.sha256" }
+    @{ Dockerfile = 'images/nanoserver-base-pwsh/Dockerfile'; Version = $v; Pins = [ordered]@{
+            "${Prefix}_VERSION" = $v
+            "${Prefix}_SHA256" = $Matches[1].ToLowerInvariant()
+        } }
 }
 
 function Get-Tool([string] $Name) {
@@ -112,22 +138,8 @@ function Get-Tool([string] $Name) {
                     EDIT_LICENSE_SHA256 = Get-UrlSha256 "https://raw.githubusercontent.com/microsoft/edit/$($r.tag_name)/LICENSE"
                 } }
         }
-        'powershell' {
-            $r = Get-LatestRelease 'PowerShell/PowerShell' '^v\d+\.\d+\.\d+$'
-            $v = $r.tag_name -replace '^v', ''
-            # hashes.sha256 is UTF-16
-            $file = New-TemporaryFile
-            try {
-                Invoke-WebRequest -Uri "https://github.com/PowerShell/PowerShell/releases/download/$($r.tag_name)/hashes.sha256" -OutFile $file
-                $sums = Get-Content -Raw -Path $file
-            }
-            finally { Remove-Item $file }
-            if ($sums -notmatch "(?m)^([0-9a-fA-F]{64})\s+\*?PowerShell-$([regex]::Escape($v))-win-x64\.zip\s*$") { throw "PowerShell-$v-win-x64.zip is not in hashes.sha256" }
-            @{ Dockerfile = 'images/nanoserver-base-pwsh/Dockerfile'; Version = $v; Pins = [ordered]@{
-                    POWERSHELL_VERSION = $v
-                    POWERSHELL_SHA256 = $Matches[1].ToLowerInvariant()
-                } }
-        }
+        'powershell' { Get-PowerShellPin -Line 'stable' -Prefix 'POWERSHELL' }
+        'powershell-lts' { Get-PowerShellPin -Line 'lts' -Prefix 'POWERSHELL_LTS' }
     }
 }
 

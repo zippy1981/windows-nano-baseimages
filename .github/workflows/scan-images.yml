@@ -1,6 +1,6 @@
 # Scans the published zippy1981/nanoserver-base images for known vulnerabilities (docs/adr/0014), on a GitHub-hosted
-# Linux runner, so the shared Windows host isn't involved. The tags are ltsc2019, ltsc2022 and ltsc2025, each with and
-# without -pwsh, plus ltsc2025-wow64 and ltsc2025-pwsh-wow64 (docs/adr/0013). For each tag:
+# Linux runner, so the shared Windows host isn't involved. The tags are ltsc2019, ltsc2022 and ltsc2025, each plain,
+# -pwsh and -pwshlts (docs/adr/0015), plus ltsc2025-wow64 and ltsc2025-pwsh-wow64 (docs/adr/0013). For each tag:
 #
 #   1. Reads the image's labels, and the Nano Server base it was built on (org.opencontainers.image.base.*), and warns
 #      if Microsoft has published a newer base since. nanoserver-base.yml's weekly run rebuilds on a new base.
@@ -46,7 +46,7 @@ jobs:
       fail-fast: false
       matrix:
         windows-version: ['2019', '2022', '2025']
-        variant: ['', '-pwsh']
+        variant: ['', '-pwsh', '-pwshlts']
         # A matrix key, so the entries below add combinations instead of extending the ltsc2025 ones
         wow64: ['']
         include:
@@ -68,7 +68,8 @@ jobs:
       PARENT_TAG: ${{ matrix.wow64 != '' && format('ltsc{0}{1}', matrix.windows-version, matrix.variant) || '' }}
       WINDOWS_VERSION: ${{ matrix.windows-version }}
       # Where what this repo adds comes from, for a WoW64 tag too: the Feature on Demand adds nothing of this repo's
-      DOCKERFILE: images/nanoserver-base${{ matrix.variant }}/Dockerfile
+      # -pwshlts is the -pwsh Dockerfile built with POWERSHELL_CHANNEL=lts (docs/adr/0015)
+      DOCKERFILE: images/nanoserver-base${{ matrix.variant == '-pwshlts' && '-pwsh' || matrix.variant }}/Dockerfile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

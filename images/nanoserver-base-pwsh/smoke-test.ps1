@@ -12,20 +12,31 @@ could break. The test fails, with a list of every problem, if any check fails.
 .PARAMETER Image
 The image to test, for example nanoserver-base:ci-2025-pwsh-<sha>.
 
+.PARAMETER Channel
+The PowerShell release line the image was built with (its POWERSHELL_CHANNEL build argument): stable, the default,
+expects POWERSHELL_VERSION, and lts expects POWERSHELL_LTS_VERSION (docs/adr/0015).
+
 .EXAMPLE
 ./images/nanoserver-base-pwsh/smoke-test.ps1 -Image nanoserver-base:ltsc2025-pwsh
+
+.EXAMPLE
+./images/nanoserver-base-pwsh/smoke-test.ps1 -Image nanoserver-base:ltsc2025-pwshlts -Channel lts
 #>
 [CmdletBinding()]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'CI log output and GitHub workflow commands (::error::) go to the host on purpose')]
 param(
     [Parameter(Mandatory)]
-    [string] $Image
+    [string] $Image,
+
+    [ValidateSet('stable', 'lts')]
+    [string] $Channel = 'stable'
 )
 
 $ErrorActionPreference = 'Stop'
 
 $dockerfile = Get-Content -Raw (Join-Path $PSScriptRoot 'Dockerfile')
-if ($dockerfile -notmatch '(?m)\bPOWERSHELL_VERSION=(\S+)') { throw 'POWERSHELL_VERSION is not set in the Dockerfile' }
+$pin = $Channel -eq 'lts' ? 'POWERSHELL_LTS_VERSION' : 'POWERSHELL_VERSION'
+if ($dockerfile -notmatch "(?m)\b$pin=(\S+)") { throw "$pin is not set in the Dockerfile" }
 $version = $Matches[1]
 # The Visual C++ runtime DLLs the base image puts in System32 (issue 14), and the redistributable version they're from
 $baseDir = Join-Path $PSScriptRoot '../nanoserver-base'

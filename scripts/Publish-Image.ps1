@@ -16,6 +16,14 @@ With -Wow64Image and -PwshWow64Image (ltsc2025 only, ADR 0013), also:
   <repo>:ltsc<ver>-wow64-<os-build>-<sha7>  <repo>:ltsc<ver>-pwsh-wow64-<os-build>-<sha7>
                                             <repo>:ltsc<ver>-pwsh<pwsh-ver>-wow64
 
+With -PwshLtsImage (the image built with POWERSHELL_CHANNEL=lts, docs/adr/0015), also:
+
+  <repo>:ltsc<ver>-pwshlts                  <repo>:ltsc<ver>-pwshlts-<os-build>-<sha7>
+                                            <repo>:ltsc<ver>-pwsh<pwsh-ver>
+
+When the LTS and stable images have the same PowerShell version, the ltsc<ver>-pwsh<pwsh-ver> tag goes to the stable
+image only.
+
 <pwsh-ver> is the PowerShell version in the image, for example ltsc2022-pwsh7.6.11. It's read by running pwsh in
 the tested image, so the tag can't disagree with what's inside. The tag moves when the same PowerShell
 version is rebuilt on a newer Nano Server.
@@ -29,6 +37,9 @@ The tested base image.
 
 .PARAMETER PwshImage
 The tested -pwsh image.
+
+.PARAMETER PwshLtsImage
+The tested -pwshlts image: nanoserver-base-pwsh built with PowerShell's LTS release line. Optional.
 
 .PARAMETER Wow64Image
 The tested -wow64 image. Only for 2025, and only together with -PwshWow64Image.
@@ -59,6 +70,7 @@ The GitHub repository URL, for the source and documentation labels.
 param(
     [Parameter(Mandatory)] [string] $Image,
     [Parameter(Mandatory)] [string] $PwshImage,
+    [string] $PwshLtsImage,
     [string] $Wow64Image,
     [string] $PwshWow64Image,
     [Parameter(Mandatory)] [string] $Repository,
@@ -95,6 +107,10 @@ $plan = @(
     @{ Source = $Image; Dockerfile = 'images/nanoserver-base/Dockerfile'; Suffix = ''; VersionTag = $null }
     @{ Source = $PwshImage; Dockerfile = 'images/nanoserver-base-pwsh/Dockerfile'; Suffix = '-pwsh'; VersionTag = "ltsc$WindowsVersion-pwsh{0}" }
 )
+if ($PwshLtsImage) {
+    # After the stable image, so a version both lines share keeps pointing at the stable image
+    $plan += @{ Source = $PwshLtsImage; Dockerfile = 'images/nanoserver-base-pwsh/Dockerfile'; Suffix = '-pwshlts'; VersionTag = "ltsc$WindowsVersion-pwsh{0}" }
+}
 if ($Wow64Image) {
     $plan += @{ Source = $Wow64Image; Dockerfile = 'images/nanoserver-base-wow64/Dockerfile'; Suffix = '-wow64'; VersionTag = $null }
     $plan += @{ Source = $PwshWow64Image; Dockerfile = 'images/nanoserver-base-wow64/Dockerfile'; Suffix = '-pwsh-wow64'; VersionTag = "ltsc$WindowsVersion-pwsh{0}-wow64" }
@@ -114,6 +130,7 @@ $env:DOCKER_CONFIG = Join-Path ([IO.Path]::GetTempPath()) "docker-config-$([guid
 New-Item -ItemType Directory -Path $env:DOCKER_CONFIG | Out-Null
 $failed = @()
 $pushed = @()
+$versionTags = @()
 $cleanup = @()
 try {
     if (-not (Invoke-WithRetry 'docker login' { $env:DOCKERHUB_TOKEN | docker login --username $env:DOCKERHUB_USERNAME --password-stdin })) {
@@ -139,7 +156,11 @@ try {
         if ($LASTEXITCODE) { throw "labelling $($p.Source) failed: $LASTEXITCODE" }
         $osBuild = docker image inspect $labelled --format '{{.OsVersion}}'
         $tags = @("ltsc$WindowsVersion$($p.Suffix)", "ltsc$WindowsVersion$($p.Suffix)-$osBuild-$sha7")
-        if ($p.VersionTag) { $tags += $p.VersionTag -f (Get-PowerShellVersion $labelled) }
+        if ($p.VersionTag) {
+            $versionTag = $p.VersionTag -f (Get-PowerShellVersion $labelled)
+            # The LTS image skips a version tag the stable image already has (both lines on the same release)
+            if ($versionTag -notin $versionTags) { $tags += $versionTag; $versionTags += $versionTag }
+        }
         foreach ($tag in $tags) {
             $ref = "${Repository}:$tag"
             $cleanup += $ref
