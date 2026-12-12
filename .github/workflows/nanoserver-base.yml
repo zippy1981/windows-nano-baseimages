@@ -201,7 +201,17 @@ jobs:
         run: |
           $wow64 = @{}
           if ($env:BUILD_WOW64 -eq 'true') { $wow64 = @{ Wow64Image = $env:WOW64_IMAGE; PwshWow64Image = $env:PWSH_WOW64_IMAGE } }
-          ./scripts/Publish-Image.ps1 -Image $env:IMAGE -PwshImage $env:PWSH_IMAGE -PwshLtsImage $env:PWSH_LTS_IMAGE @wow64 -Repository $env:REPOSITORY -WindowsVersion $env:WINDOWS_VERSION -BaseImage $env:NANOSERVER_IMAGE -Revision $env:GITHUB_SHA -RepositoryUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
+          ./scripts/Publish-Image.ps1 -Image $env:IMAGE -PwshImage $env:PWSH_IMAGE -PwshLtsImage $env:PWSH_LTS_IMAGE @wow64 -Repository $env:REPOSITORY -WindowsVersion $env:WINDOWS_VERSION -BaseImage $env:NANOSERVER_IMAGE -Revision $env:GITHUB_SHA -RepositoryUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY" -PushedTagsPath (Join-Path $env:RUNNER_TEMP "pushed-tags-$env:WINDOWS_VERSION.txt")
+
+      # The tags this leg pushed, for notify-dependents. always(): a push that failed partway still lists what went out.
+      - name: Keep the pushed tags for the dependents
+        if: always() && env.PUBLISH == 'true' && steps.current.outputs.skip != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pushed-tags-${{ matrix.windows-version }}
+          path: ${{ runner.temp }}/pushed-tags-${{ matrix.windows-version }}.txt
+          if-no-files-found: ignore
+          retention-days: 1
 
       - name: Cleanup
         if: always()
@@ -222,28 +232,54 @@ jobs:
           if ($failed) { Write-Host "::warning::Cleanup could not remove $($failed -join ', ')" }
           exit 0
 
-  notify-demos:
-    # windows-nano-demos rebuilds its Nano Server images on a new base (its ADR 0018). Its image refresh compares
-    # digests itself, so a dispatch after a run that published nothing new builds nothing there.
+  notify-dependents:
+    # Repositories that build on nanoserver-base rebuild when it changes: windows-nano-demos (its ADR 0018) and
+    # kothar-hq/windows-runner-fleet-images. The dispatch names the tags this run pushed (client_payload[tags]), so a
+    # dependent rebuilds only the images whose base tag moved; windows-nano-demos ignores the field and compares
+    # digests itself. A run that published nothing new sends an empty list.
     needs: build-and-test
-    # !cancelled(): a leg that failed doesn't stop the others' new tags from reaching the demos
+    # !cancelled(): a leg that failed doesn't stop the others' new tags from reaching the dependents
     if: "!cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.publish)"
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # DEMOS_DISPATCH_TOKEN lives next to the Docker Hub secrets, so only publishing runs from main can read it
+    permissions:
+      contents: read
+    # The dispatch tokens live next to the Docker Hub secrets, so only publishing runs from main can read them
     environment: Docker Hub zippy1981
     steps:
-      - name: Dispatch the windows-nano-demos image refresh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Collect the tags each leg pushed
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pushed-tags-*
+          path: pushed-tags
+      - name: Dispatch the dependents' image builds
+        shell: pwsh
         env:
-          # A fine-grained token for zippy1981/windows-nano-demos only, with Contents: read and write
-          GH_TOKEN: ${{ secrets.DEMOS_DISPATCH_TOKEN }}
+          # Fine-grained tokens, each for one repository only, with Contents: read and write
+          DEMOS_DISPATCH_TOKEN: ${{ secrets.DEMOS_DISPATCH_TOKEN }}
+          RUNNER_IMAGES_DISPATCH_TOKEN: ${{ secrets.RUNNER_IMAGES_DISPATCH_TOKEN }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::notice::DEMOS_DISPATCH_TOKEN isn't set; windows-nano-demos picks up the new base at its next scheduled refresh"
-            exit 0
-          fi
-          gh api repos/zippy1981/windows-nano-demos/dispatches -f event_type=nanoserver-base-published \
-            -f "client_payload[revision]=${GITHUB_SHA}"
+          $tags = ./scripts/Get-PushedTag.ps1 -Path pushed-tags
+          "Tags pushed by this run: $(if ($tags) { $tags } else { 'none' })"
+          $dependents = [ordered]@{
+            'zippy1981/windows-nano-demos'            = @{ Token = $env:DEMOS_DISPATCH_TOKEN; Secret = 'DEMOS_DISPATCH_TOKEN' }
+            'kothar-hq/windows-runner-fleet-images' = @{ Token = $env:RUNNER_IMAGES_DISPATCH_TOKEN; Secret = 'RUNNER_IMAGES_DISPATCH_TOKEN' }
+          }
+          $failed = @()
+          foreach ($dependent in $dependents.GetEnumerator()) {
+            if (-not $dependent.Value.Token) {
+              "::notice::$($dependent.Value.Secret) isn't set; $($dependent.Key) picks up the new base at its next scheduled check"
+              continue
+            }
+            $env:GH_TOKEN = $dependent.Value.Token
+            gh api "repos/$($dependent.Key)/dispatches" -f event_type=nanoserver-base-published `
+              -f "client_payload[revision]=$env:GITHUB_SHA" -f "client_payload[tags]=$tags"
+            if ($LASTEXITCODE) { $failed += $dependent.Key } else { "Dispatched to $($dependent.Key)" }
+          }
+          if ($failed) { throw "the dispatch to $($failed -join ', ') failed" }
 
   scan-images:
     # Scans all eight published tags, the WoW64 ones included, on hosted runners (docs/adr/0014). It reads them

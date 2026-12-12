@@ -62,6 +62,12 @@ The git commit the images were built from.
 .PARAMETER RepositoryUrl
 The GitHub repository URL, for the source and documentation labels.
 
+.PARAMETER PushedTagsPath
+A file to write the tags that were pushed to, one per line, without the repository: for example ltsc2022-pwshlts.
+The workflow uploads it, and its notify-dependents job sends every leg's tags in the repository dispatch
+(scripts/Get-PushedTag.ps1), so dependents rebuild only the images whose base tag moved. Written even when a push
+fails, with the tags that did go out.
+
 .EXAMPLE
 ./scripts/Publish-Image.ps1 -Image nanoserver-base:ci-2025-abc -PwshImage nanoserver-base:ci-2025-pwsh-abc -Repository zippy1981/nanoserver-base -WindowsVersion 2025 -BaseImage mcr.microsoft.com/windows/nanoserver@sha256:... -Revision abc... -RepositoryUrl https://github.com/zippy1981/windows-nano-baseimages
 #>
@@ -77,7 +83,8 @@ param(
     [Parameter(Mandatory)] [ValidateSet('2019', '2022', '2025')] [string] $WindowsVersion,
     [Parameter(Mandatory)] [ValidatePattern('^[^@\s]+@sha256:[0-9a-f]{64}$')] [string] $BaseImage,
     [Parameter(Mandatory)] [ValidatePattern('^[0-9a-f]{40}$')] [string] $Revision,
-    [Parameter(Mandatory)] [string] $RepositoryUrl
+    [Parameter(Mandatory)] [string] $RepositoryUrl,
+    [string] $PushedTagsPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -176,6 +183,10 @@ finally {
     foreach ($ref in $cleanup) { docker rmi --no-prune $ref 2>$null | Out-Null }
 }
 
+if ($PushedTagsPath) {
+    # The tag alone: dependents compare it with their Dockerfiles' base tags
+    @($pushed | ForEach-Object { ($_ -split ':', 2)[1] }) | Set-Content -LiteralPath $PushedTagsPath
+}
 $report = @($pushed | ForEach-Object { "Pushed $_" }) + @($failed | ForEach-Object { "**Failed** to push $_" })
 $report | Out-Host
 if ($env:GITHUB_STEP_SUMMARY) { $report | Add-Content -Path $env:GITHUB_STEP_SUMMARY }
