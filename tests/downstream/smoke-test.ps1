@@ -25,6 +25,13 @@ isn't set.
 .PARAMETER DownloadImage
 The Server Core image for the download stage. CI passes the digest it pinned.
 
+.PARAMETER CacheIp
+The artifact cache's IP address (windows-nano-demos: nano-server/nano-server-artifact-cache). With -CacheNetwork, the
+download stage fetches through the cache. Empty, it downloads directly.
+
+.PARAMETER CacheNetwork
+The Docker network the artifact cache is on, for example windows-nano-ci. Used only with -CacheIp.
+
 .PARAMETER KeepImage
 Leave the test image in place, tagged nanoserver-base-downstream-test:<random>, for debugging.
 
@@ -45,6 +52,10 @@ param(
     [string] $WindowsVersion,
 
     [string] $DownloadImage = "mcr.microsoft.com/windows/servercore:ltsc$WindowsVersion-amd64",
+
+    [string] $CacheIp,
+
+    [string] $CacheNetwork,
 
     [switch] $KeepImage
 )
@@ -92,8 +103,9 @@ foreach ($c in $commands.GetEnumerator()) {
 
 try {
     $started = Get-Date
+    $cache = if ($CacheIp -and $CacheNetwork) { @('--network', $CacheNetwork, '--build-arg', "CACHE_IP=$CacheIp") } else { @() }
     # Hyper-V isolated builds default to 1 GB of memory
-    docker build --memory 4g --build-arg WINDOWS_VERSION=$WindowsVersion --build-arg BASE_IMAGE=$BaseImage `
+    docker build --memory 4g @cache --build-arg WINDOWS_VERSION=$WindowsVersion --build-arg BASE_IMAGE=$BaseImage `
         --build-arg DOWNLOAD_IMAGE=$DownloadImage --label "com.zippy1981.smoke-parent=$BaseImage" -t $image $PSScriptRoot
     if ($LASTEXITCODE) { throw "docker build of the downstream test image failed: $LASTEXITCODE" }
     Write-Host "Built $image in $([int]((Get-Date) - $started).TotalSeconds) s"
