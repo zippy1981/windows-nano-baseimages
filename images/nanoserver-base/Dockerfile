@@ -58,8 +58,8 @@ ENV EDIT_VERSION=2.0.0 \
     EDIT_LICENSE_SHA256=d25deed12d803f6c973597348627b1939e2d19bbc28fda83c93ea0cde44702da
 # yq: https://github.com/mikefarah/yq/releases. YQ_SHA256 is the SHA-256 column of the release's checksums file (the
 # column checksums_hashes_order names). The release has no licence file, so LICENSE comes from the same tag.
-ENV YQ_VERSION=4.54.3 \
-    YQ_SHA256=066ea0a09a282e47588ec1e1867280ff5ede458f7183617a2d99012e4e34f18a \
+ENV YQ_VERSION=4.55.1 \
+    YQ_SHA256=a9d709afb70d6ac5dc1a4e710560158c856b62041ca2759aa7fdb2b1f8929878 \
     YQ_LICENSE_SHA256=697db34dabb21562fe84487a2ccd031fbd45382b89c2cbdec8ef31682c486040
 
 COPY Save-VerifiedFile.ps1 C:/build/
