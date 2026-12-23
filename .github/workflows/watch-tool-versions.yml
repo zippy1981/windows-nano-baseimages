@@ -1,6 +1,8 @@
 # Opens a bump pull request when libarchive (this repo's static-* release), jq, yq, Microsoft Edit or PowerShell has a
 # newer release than the nanoserver-base Dockerfiles pin, then starts the image build on that branch (issue 5).
 # PowerShell is checked per release line, stable and LTS, each with its own pin and pull request (docs/adr/0015).
+# MXE, the Linux toolchain in mxe/Dockerfile, has no releases: its pin moves to the newest master commit that is at
+# least seven days old, on one bump/mxe branch; the script then starts that branch's MXE image build (about an hour).
 name: Watch tool versions
 
 on:
