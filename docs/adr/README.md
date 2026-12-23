@@ -19,3 +19,4 @@ Add a decision as the next numbered `NNNN-title.md` file in this folder, in the 
 | 0013 | [WoW64 variants for ltsc2025 only, from the WOWSupport Feature on Demand](0013-wow64-variants-for-ltsc2025-only.md) | Proposed | 2026-12-09 |
 | 0014 | [Scan the source, the binaries and the images](0014-scan-source-binaries-and-images.md) | Proposed | 2026-12-08 |
 | 0015 | [Build one PowerShell image per PowerShell release line](0015-build-one-pwsh-image-per-powershell-release-line.md) | Proposed | 2026-12-11 |
+| 0016 | [Drop libxml2 from libarchive](0016-drop-libxml2-from-libarchive.md) | Accepted | 2026-12-23 |

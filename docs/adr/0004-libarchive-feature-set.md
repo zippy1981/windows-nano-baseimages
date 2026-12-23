@@ -1,6 +1,6 @@
 # 0004. libarchive feature set
 
-- Status: Proposed
+- Status: Proposed. Its libxml2 and Expat decisions are superseded by [ADR 0016](0016-drop-libxml2-from-libarchive.md).
 - Date: 2026-11-06
 - Deciders: zippy1981
 - Related: [issue #1](https://github.com/zippy1981/windows-nano-baseimages/issues/1), `scripts/build-libarchive.sh`, `mxe/Dockerfile`

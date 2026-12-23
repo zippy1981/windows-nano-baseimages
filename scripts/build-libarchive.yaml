@@ -39,8 +39,6 @@ required_defines:
   - HAVE_LIBZSTD
   - HAVE_OPENSSL_EVP_H
   - HAVE_LIBCRYPTO
-  - HAVE_LIBXML2
-  - HAVE_LIBXML_XMLREADER_H
   - HAVE_ICONV
   - HAVE_PCRE2POSIX_H
   - HAVE_BCRYPT_H
@@ -56,7 +54,8 @@ cmake:
     # The MXE toolchain then calls the real compilers in usr/bin, not ccache wrappers.
     MXE_USE_CCACHE: "OFF"
     # The external libraries we link. Archive formats (tar, cpio, zip, 7-Zip, RAR and RAR5 reading,
-    # ISO9660, XAR, WARC, CAB, LHA, ar, mtree, shar) are built in; they have no CMake switches.
+    # ISO9660, WARC, CAB, LHA, ar, mtree, shar) are built in; they have no CMake switches. XAR reading
+    # needs an XML reader, and none is on (docs/adr/0016), so XAR is not built.
     ENABLE_ZLIB: "ON"
     ENABLE_BZip2: "ON"
     ENABLE_LZMA: "ON"
@@ -64,7 +63,10 @@ cmake:
     ENABLE_ZSTD: "ON"
     ENABLE_OPENSSL: "ON"
     ENABLE_CNG: "ON"
-    ENABLE_LIBXML2: "ON"
+    # Off (docs/adr/0016): libxml2 has an unfixed Medium CVE, and XAR reading is the only thing it's needed for.
+    # XmlLite is off too, so CMake can't pick up a Windows XML reader and make XAR reading depend on it.
+    ENABLE_LIBXML2: "OFF"
+    ENABLE_WIN32_XMLLITE: "OFF"
     ENABLE_ICONV: "ON"
     ENABLE_PCRE2POSIX: "ON"
     ENABLE_LIBB2: "ON"
@@ -76,7 +78,8 @@ cmake:
     # Added by patch 0001. The script points inflatelib_DIR at the variant's InflateLib build.
     ENABLE_INFLATELIB: "ON"
     # Left out on purpose (docs/adr/0004-libarchive-feature-set.md): LZO is GPL-2.0, mbedTLS and Nettle
-    # duplicate OpenSSL, PCRE (1) is superseded by PCRE2, Expat is redundant with libxml2, ACLs and
+    # duplicate OpenSSL, PCRE (1) is superseded by PCRE2, Expat is the one XML reader left out (it could bring XAR back,
+    # docs/adr/0016), ACLs and
     # extended attributes are POSIX features, and the tests need Windows to run.
     ENABLE_LZO: "OFF"
     ENABLE_MBEDTLS: "OFF"
@@ -93,12 +96,9 @@ cmake:
 
   static:
     BUILD_SHARED_LIBS: "OFF"
-    # Static links of OpenSSL and libxml2 need these after them on the link line; the standard
+    # Static links of OpenSSL and iconv need these after them on the link line; the standard
     # libraries come last, so they resolve what the static archives leave open.
     CMAKE_C_STANDARD_LIBRARIES: "-liconv -llzma -lz -lbcrypt -lcrypt32 -lws2_32 -luser32 -ladvapi32 -lshell32 -lole32 -lkernel32"
-    # libarchive's LIBXML_STATIC probe only compiles, so it misses that MXE's libxml2 is static and the
-    # XAR code then expects __imp_xml* DLL imports. Define it for the static variant.
-    CMAKE_C_FLAGS: "-DLIBXML_STATIC"
     ENABLE_TAR_SHARED: "OFF"
     ENABLE_CPIO_SHARED: "OFF"
     ENABLE_CAT_SHARED: "OFF"

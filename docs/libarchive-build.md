@@ -45,7 +45,8 @@ The image builds MXE's `x86_64-w64-mingw32.static` and `x86_64-w64-mingw32.share
 
 | Feature | How | State |
 | --- | --- | --- |
-| tar, pax, cpio, zip, 7-Zip, RAR and RAR5 (read), ISO9660, XAR, WARC, CAB, LHA, ar, mtree, shar, raw | Built into libarchive | On |
+| tar, pax, cpio, zip, 7-Zip, RAR and RAR5 (read), ISO9660, WARC, CAB, LHA, ar, mtree, shar, raw | Built into libarchive | On |
+| XAR (read and write) | Needs an XML reader, and none is on (docs/adr/0016) | Off |
 | gzip / deflate | zlib, `ENABLE_ZLIB` | On, required |
 | Deflate64 (zip method 9) | InflateLib, `ENABLE_INFLATELIB` (added by patch 0001) | On, required |
 | bzip2 | `ENABLE_BZip2` | On, required |
@@ -53,13 +54,13 @@ The image builds MXE's `x86_64-w64-mingw32.static` and `x86_64-w64-mingw32.share
 | LZ4 | `ENABLE_LZ4` | On, required |
 | Zstandard | `ENABLE_ZSTD` | On, required |
 | Encryption and digests | OpenSSL (`ENABLE_OPENSSL`) and Windows CNG (`ENABLE_CNG`) | On, required |
-| XAR's XML | libxml2 (`ENABLE_LIBXML2`), which needs iconv | On, required |
+| XAR's XML | libxml2 (`ENABLE_LIBXML2`) | Off: unfixed Medium CVE (docs/adr/0016) |
 | Character sets | libiconv (`ENABLE_ICONV`) | On, required |
 | `bsdtar -s` regex | PCRE2 POSIX (`ENABLE_PCRE2POSIX`) | On, required |
 | BLAKE2 | libb2 (`ENABLE_LIBB2`) | Not in MXE; libarchive's bundled copy is used |
 | LZO | `ENABLE_LZO` | Off: GPL-2.0 |
 | mbedTLS, Nettle | `ENABLE_MBEDTLS`, `ENABLE_NETTLE` | Off: OpenSSL and CNG cover them |
-| Expat, bsdxml | `ENABLE_EXPAT`, `ENABLE_BSDXML` | Off: libxml2 is used |
+| Expat, bsdxml, XmlLite | `ENABLE_EXPAT`, `ENABLE_BSDXML`, `ENABLE_WIN32_XMLLITE` | Off: no XML reader in the build (docs/adr/0016) |
 | ACLs, extended attributes | `ENABLE_ACL`, `ENABLE_XATTR` | Off: POSIX only |
 
 ### Patches
@@ -229,5 +230,5 @@ No secrets beyond the automatic `GITHUB_TOKEN` are needed. A dispatch made with 
 - **ltsc2019 isn't tested here.** Hosted runners have no Server 2019 image. The tools import only system DLLs and `msvcrt.dll`, which ltsc2019 has; the Nano Server images test them on ltsc2019.
 - **libarchive's own test suite doesn't run**, because it needs Windows. The smoke tests cover each format and filter instead.
 - **The pipe fix (patch 0002) can only be tested on Windows.** Wine's `lseek` already fails on pipes, so a Linux test run can't show the bug; the smoke test's `zip from a pipe` check on the Windows runners and in Nano Server does.
-- **`bsdtar --version` doesn't list OpenSSL.** It lists zlib, liblzma, bz2lib, liblz4, libzstd, libxml2 and cng; the manifest's `config.h` features record OpenSSL. libarchive uses Windows CNG for its digests and zip encryption, and OpenSSL where CNG has no implementation.
+- **`bsdtar --version` doesn't list OpenSSL.** It lists zlib, liblzma, bz2lib, liblz4, libzstd and cng; the manifest's `config.h` features record OpenSSL. libarchive uses Windows CNG for its digests and zip encryption, and OpenSSL where CNG has no implementation.
 - **Only the latest upstream release is watched.** Older versions can be dispatched by hand. They get the same CMake options and must build the same four tools, so a release that lacks an option or `bsdunzip` fails the build.
