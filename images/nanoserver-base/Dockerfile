@@ -46,8 +46,8 @@ RUN if defined CACHE_IP ( mkdir "%CURL_HOME%" && \
 SHELL ["powershell", "-NoLogo", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
 
 # libarchive static tools (bsdtar and friends), built by this repo: https://github.com/zippy1981/windows-nano-baseimages/releases
-ENV LIBARCHIVE_VERSION=3.8.11 \
-    LIBARCHIVE_SHA256=959fb0b232feab4b00972fa1e80c1195abc64288fc1c675371d3e8073bcfbb10
+ENV LIBARCHIVE_VERSION=3.8.12 \
+    LIBARCHIVE_SHA256=221b88ae1638bdc15f03002412d326e53e92dd037d25611d6d6beae478fd8299
 # jq: https://github.com/jqlang/jq/releases. The release has no licence file, so COPYING comes from the same tag.
 ENV JQ_VERSION=1.8.2 \
     JQ_SHA256=a6fc67fedaf9128a3309a1e2ebb8b986aeccf70122ee46d2cb4849e423f0c627 \
