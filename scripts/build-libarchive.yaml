@@ -96,12 +96,9 @@ cmake:
 
   static:
     BUILD_SHARED_LIBS: "OFF"
-    # Static links of OpenSSL and libxml2 need these after them on the link line; the standard
+    # Static links of OpenSSL and iconv need these after them on the link line; the standard
     # libraries come last, so they resolve what the static archives leave open.
     CMAKE_C_STANDARD_LIBRARIES: "-liconv -llzma -lz -lbcrypt -lcrypt32 -lws2_32 -luser32 -ladvapi32 -lshell32 -lole32 -lkernel32"
-    # libarchive's LIBXML_STATIC probe only compiles, so it misses that MXE's libxml2 is static and the
-    # XAR code then expects __imp_xml* DLL imports. Define it for the static variant.
-    CMAKE_C_FLAGS: "-DLIBXML_STATIC"
     ENABLE_TAR_SHARED: "OFF"
     ENABLE_CPIO_SHARED: "OFF"
     ENABLE_CAT_SHARED: "OFF"

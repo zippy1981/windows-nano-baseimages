@@ -8,7 +8,7 @@
 
     - bsdtar --version reports the expected libarchive version and every compression library.
     - bsdtar writes, lists and extracts an archive in each format and filter (gzip, bzip2, xz, zstd,
-      lz4, zip, AES-256 encrypted zip, 7-Zip, XAR, cpio, ISO9660, ustar, pax), and the extracted files
+      lz4, zip, AES-256 encrypted zip, 7-Zip, cpio, ISO9660, ustar, pax), and the extracted files
       match the originals byte for byte.
     - bsdtar extracts the zip it wrote through a real pipe (curl file:///... | bsdtar -x -f -) with
       nothing missing (issue 8).
@@ -133,7 +133,6 @@ try {
         'zip'         = @('--format', 'zip')
         'aes.zip'     = @('--format', 'zip', '--options', 'zip:encryption=aes256', '--passphrase', 'smoke-test')
         '7z'          = @('--format', '7zip')
-        'xar'         = @('--format', 'xar')
         'iso'         = @('--format', 'iso9660')
     }
     foreach ($case in $cases.GetEnumerator()) {

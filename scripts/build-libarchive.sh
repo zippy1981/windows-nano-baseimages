@@ -339,7 +339,7 @@ write_manifest() {
           target: $target,
           linkage: $linkage,
           tools: ($tools | split(" ") | map(. + ".exe")),
-          built_in_formats: ["7zip", "ar", "cab", "cpio", "iso9660", "lha", "mtree", "rar (read)", "rar5 (read)", "raw", "shar", "tar", "warc", "xar", "zip"],
+          built_in_formats: ["7zip", "ar", "cab", "cpio", "iso9660", "lha", "mtree", "rar (read)", "rar5 (read)", "raw", "shar", "tar", "warc", "zip"],
           features: $features,
           imports: $imports,
           dependencies: ($mxe.packages + {inflatelib: $inflatelib}),
