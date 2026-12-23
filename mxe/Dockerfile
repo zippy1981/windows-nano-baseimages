@@ -1,4 +1,4 @@
-# mxe-libarchive: a Linux MXE cross-compile environment that builds libarchive for 64-bit Windows.
+# mxe-libarchive: a Linux MXE cross-compile environment that builds libarchive and curl for 64-bit Windows.
 # It holds MXE's x86_64-w64-mingw32.static and x86_64-w64-mingw32.shared targets with libarchive's
 # dependencies, and runs as the non-root user "mxe". CI rebuilds it weekly, and when mxe/ changes on
 # main, and pushes it to GHCR (.github/workflows/mxe-image.yml). Building it takes about an hour on a
@@ -20,10 +20,11 @@ FROM ${UBUNTU_IMAGE}
 #   --build-arg MXE_COMMIT=5dc0833c8bfdfffb6c87e2e653636979dd3a888e
 ARG MXE_COMMIT=5dc0833c8bfdfffb6c87e2e653636979dd3a888e
 
-# The MXE packages to build for both targets. cc is MXE's GCC toolchain; the rest are libarchive's
-# dependencies (see docs/adr/0004-libarchive-feature-set.md for why lzo, nettle and pcre are left out).
-#   --build-arg MXE_PACKAGES="cc zlib bzip2 xz lz4 zstd openssl expat libxml2 libiconv pcre2"
-ARG MXE_PACKAGES="cc zlib bzip2 xz lz4 zstd openssl expat libxml2 libiconv pcre2"
+# The MXE packages to build for both targets. cc is MXE's GCC toolchain; zlib to pcre2 are libarchive's
+# dependencies (see docs/adr/0004-libarchive-feature-set.md for why lzo, nettle and pcre are left out), and
+# nghttp2, brotli and libssh2 (with zlib and zstd) are curl's (scripts/build-curl.yaml, docs/curl-build.md).
+#   --build-arg MXE_PACKAGES="cc zlib bzip2 xz lz4 zstd openssl expat libxml2 libiconv pcre2 nghttp2 brotli libssh2"
+ARG MXE_PACKAGES="cc zlib bzip2 xz lz4 zstd openssl expat libxml2 libiconv pcre2 nghttp2 brotli libssh2"
 
 # The yq release scripts/build-libarchive.sh reads its configuration with (mikefarah/yq v4,
 # https://github.com/mikefarah/yq/releases), and the SHA-256 of its yq_linux_amd64 from that release's

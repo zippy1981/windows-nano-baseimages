@@ -1,0 +1,13 @@
+{
+  "description": "Probes the repository-built curl.exe is expected to fail, per Windows version, and why. Invoke-CurlProbe.ps1 -Strict fails if any other probe fails, and if one of these passes, so a fixed limitation gets removed here. Every entry is a measured limitation that the inbox curl.exe shares (docs/curl-baseline.md), or a feature this build leaves out on purpose (docs/curl-build.md).",
+  "failures": [
+    { "id": "cacert-file", "windows": ["2019", "2022", "2025"], "reason": "Schannel checks revocation by default and fails closed (CRYPT_E_NO_REVOCATION_CHECK) for a CA without CRL or OCSP endpoints; cacert-file-no-revoke passes" },
+    { "id": "store-trust", "windows": ["2019", "2022", "2025"], "reason": "The same revocation check, with the test CA in the Root store; store-trust-no-revoke and store-trust-revoke-best-effort pass" },
+    { "id": "store-trust-ca-native", "windows": ["2019", "2022", "2025"], "reason": "--ca-native doesn't change Schannel's revocation check" },
+    { "id": "client-cert-p12", "windows": ["2019", "2022", "2025"], "reason": "Schannel can't use a PFX client certificate inside a Nano Server container as ContainerUser (SEC_E_UNKNOWN_CREDENTIALS); the inbox curl fails the same way (issue 11 sub-issue)" },
+    { "id": "client-cert-p12-openssl", "windows": ["2019", "2022", "2025"], "reason": "As client-cert-p12, with an OpenSSL-made PFX (SEC_E_INTERNAL_ERROR, the LSA can't be contacted)" },
+    { "id": "client-cert-pem", "windows": ["2019", "2022", "2025"], "reason": "Schannel takes client certificates from PFX files or the certificate store, not PEM (0x80092002)" },
+    { "id": "http3", "windows": ["2019", "2022", "2025"], "reason": "HTTP/3 isn't built: curl's QUIC support doesn't work with Schannel (docs/curl-build.md)" },
+    { "id": "tls13", "windows": ["2019"], "reason": "Schannel on Windows Server 2019 has no TLS 1.3" }
+  ]
+}

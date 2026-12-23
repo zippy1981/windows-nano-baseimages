@@ -1,0 +1,60 @@
+# Measures the curl.exe that ships in Nano Server ltsc2019, ltsc2022 and ltsc2025 (issue 11, phase 1): version,
+# help and option inventory, PE imports, and every runtime probe in tests/curl/probes.json, as ContainerUser.
+# The results are uploaded as artifacts. docs/curl-baseline.md and tests/curl/baseline/ are the checked-in copy;
+# re-run this when Microsoft updates the base images, and update them if the results change.
+#
+# Runs on this repo's self-hosted Windows runners (ADR 0008), since hosted runners can't run ltsc2019. Nothing here
+# runs on a pull request, so no fork's code reaches them.
+name: curl baseline
+
+on:
+  workflow_dispatch:
+    inputs:
+      windows-versions:
+        description: JSON list of Windows versions to measure
+        type: string
+        default: '["2019", "2022", "2025"]'
+  push:
+    paths:
+      - tests/curl/**
+      - .github/workflows/curl-baseline.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  baseline:
+    runs-on: [self-hosted, windows, nanoserver, docker]
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        windows-version: ${{ fromJSON(inputs.windows-versions || '["2019", "2022", "2025"]') }}
+    env:
+      WINDOWS_VERSION: ${{ matrix.windows-version }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Pull Nano Server ltsc${{ matrix.windows-version }}
+        run: |
+          docker pull "mcr.microsoft.com/windows/nanoserver:ltsc$env:WINDOWS_VERSION-amd64"
+          if ($LASTEXITCODE) { throw "docker pull failed: $LASTEXITCODE" }
+
+      - name: Measure the inbox curl.exe
+        run: ./tests/curl/Invoke-CurlProbe.ps1 -WindowsVersion $env:WINDOWS_VERSION -OutputDirectory "baseline/ltsc$env:WINDOWS_VERSION"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: curl-baseline-ltsc${{ matrix.windows-version }}
+          path: baseline
+          if-no-files-found: error
