@@ -11,6 +11,12 @@ updates:
     # pulled first. Security updates aren't delayed.
     cooldown:
       default-days: 7
+    # The codeql-action steps must all be on one version: the action refuses to run when its init and analyze steps
+    # differ. Group them so one pull request moves every step together.
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
   # The markdownlint-cli the markdownlint check installs with npm ci
   - package-ecosystem: npm
     directory: /tools/markdownlint
