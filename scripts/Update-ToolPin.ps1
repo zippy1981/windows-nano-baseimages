@@ -19,8 +19,13 @@ and powershell-lts its newest LTS release, both read from PowerShell's tools/met
 LTSReleaseTag) rather than from whichever release was published last, because PowerShell ships patches for both
 lines on the same day.
 
+mxe pins the MXE commit in mxe/Dockerfile (MXE_COMMIT). MXE has no releases, so it takes the newest commit on its
+master that is at least seven days old, the same cooldown Dependabot uses. Its branch is always bump/mxe, so only one
+MXE pull request is open at a time, and that branch's checks are the MXE image build (mxe-image.yml), which takes about
+an hour. A new MXE commit rebuilds every package, so review that pull request before merging it.
+
 .PARAMETER Tool
-Only check these tools. Defaults to all: libarchive, jq, yq, edit, powershell, powershell-lts.
+Only check these tools. Defaults to all: libarchive, jq, yq, edit, powershell, powershell-lts, mxe.
 
 .PARAMETER DryRun
 Report what would change, and change nothing (no files, git, or GitHub writes).
@@ -31,8 +36,8 @@ Report what would change, and change nothing (no files, git, or GitHub writes).
 [CmdletBinding()]
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'CI log output and GitHub workflow commands (::error::) go to the host on purpose')]
 param(
-    [ValidateSet('libarchive', 'jq', 'yq', 'edit', 'powershell', 'powershell-lts')]
-    [string[]] $Tool = @('libarchive', 'jq', 'yq', 'edit', 'powershell', 'powershell-lts'),
+    [ValidateSet('libarchive', 'jq', 'yq', 'edit', 'powershell', 'powershell-lts', 'mxe')]
+    [string[]] $Tool = @('libarchive', 'jq', 'yq', 'edit', 'powershell', 'powershell-lts', 'mxe'),
 
     [switch] $DryRun
 )
@@ -140,6 +145,18 @@ function Get-Tool([string] $Name) {
         }
         'powershell' { Get-PowerShellPin -Line 'stable' -Prefix 'POWERSHELL' }
         'powershell-lts' { Get-PowerShellPin -Line 'lts' -Prefix 'POWERSHELL_LTS' }
+        'mxe' {
+            # The newest commit on MXE's master that is at least seven days old, so a commit that is reverted or broken
+            # soon after it lands is never pinned. The build checks out this exact commit and compares its hash.
+            $cutoff = (Get-Date).ToUniversalTime().AddDays(-7).ToString('yyyy-MM-ddTHH:mm:ssZ')
+            $commits = gh api "repos/mxe/mxe/commits?sha=master&until=$cutoff&per_page=1" | ConvertFrom-Json
+            if ($LASTEXITCODE -or -not $commits) { throw 'MXE has no commit on master that is at least seven days old' }
+            $sha = $commits[0].sha
+            if ($sha -notmatch '^[0-9a-f]{40}$') { throw "MXE's newest commit is '$sha', which is not a SHA-1" }
+            @{ Dockerfile = 'mxe/Dockerfile'; Version = $sha; Ordered = $false; Pins = [ordered]@{
+                    MXE_COMMIT = $sha
+                } }
+        }
     }
 }
 
@@ -152,7 +169,7 @@ foreach ($name in $Tool) {
     if ($text -notmatch "(?m)\b$first=(\S+)") { throw "$first is not in $($t.Dockerfile)" }
     $current = $Matches[1]
     if ($current -eq $t.Version) { Write-Host "${name}: $current is current"; continue }
-    if ([version]($t.Version -replace '[^\d.]', '') -lt [version]($current -replace '[^\d.]', '')) {
+    if ($t.Ordered -ne $false -and [version]($t.Version -replace '[^\d.]', '') -lt [version]($current -replace '[^\d.]', '')) {
         Write-Host "${name}: pinned $current is newer than the latest release $($t.Version); leaving it"; continue
     }
     Write-Host "${name}: $current -> $($t.Version)"
@@ -163,7 +180,8 @@ foreach ($name in $Tool) {
     }
     if ($DryRun) { continue }
 
-    $branch = "bump/$name-$($t.Version)"
+    # MXE keeps one branch, so a newer commit replaces an unmerged bump instead of opening a second pull request
+    $branch = $name -eq 'mxe' ? 'bump/mxe' : "bump/$name-$($t.Version)"
     $existing = gh pr list --repo $repo --head $branch --state open --json number --jq '.[].number'
     if ($existing) { Write-Host "  pull request #$existing is already open"; continue }
 
@@ -180,13 +198,18 @@ foreach ($name in $Tool) {
         '| --- | --- |'
         ($t.Pins.GetEnumerator() | ForEach-Object { "| ``$($_.Key)`` | ``$($_.Value)`` |" })
         ''
-        'The nanoserver-base build and markdownlint were started on this branch with workflow_dispatch, because pull requests opened with GITHUB_TOKEN start no workflows.'
+        $name -eq 'mxe' ? 'The MXE image build was started on this branch with workflow_dispatch, because pull requests opened with GITHUB_TOKEN start no workflows. It rebuilds every MXE package, so it takes about an hour.' : 'The nanoserver-base build and markdownlint were started on this branch with workflow_dispatch, because pull requests opened with GITHUB_TOKEN start no workflows.'
         ''
         'Opened by `.github/workflows/watch-tool-versions.yml`.'
     ) -join "`n"
     gh pr create --repo $repo --base main --head $branch --title "Bump $name to $($t.Version)" --body $body
     if ($LASTEXITCODE) { throw "gh pr create failed for $branch" }
-    gh workflow run nanoserver-base.yml --repo $repo --ref $branch
+    if ($name -eq 'mxe') {
+        gh workflow run mxe-image.yml --repo $repo --ref $branch
+    }
+    else {
+        gh workflow run nanoserver-base.yml --repo $repo --ref $branch
+    }
     gh workflow run markdown-lint.yml --repo $repo --ref $branch
     $opened += $branch
     git -C $repoRoot switch --detach origin/main
