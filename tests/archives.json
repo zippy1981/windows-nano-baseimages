@@ -1,9 +1,5 @@
 {
   "comment": "Archives the nanoserver-base smoke test extracts with tar (issue 5). 'fixes' rows are failures of the Windows tar.exe recorded in windows-nano-demos; 'regression' rows already worked and must keep working. Zips are checked entry by entry against their central directory (path, size, SHA-256). The 7z is checked against tests/expected/<file>.json (path and size from its headers), because .NET can't read 7z. 'pipe' extracts with curl file:///... | tar -xf -, which is a real pipe.",
-  "pipeExpectedFailure": {
-    "issue": 8,
-    "reason": "libarchive on Windows drops about the first 64 KB of a zip read from a pipe and exits 0. Until issue 8 is fixed, every piped zip must show missing files; never pipe a zip into tar."
-  },
   "archives": [
     {
       "name": "far",
@@ -21,12 +17,7 @@
       "url": "https://github.com/okibcn/nano-for-windows/releases/download/v7.2-22.1/nano-for-windows_win64_v7.2-22.1.zip",
       "sha256": "ce50a799a5fae37ac36ff2d7f3680968ca4af11a808edad96bcce746c13ccd20",
       "pipe": true,
-      "executables": ["nano.exe"],
-      "expectedFailure": {
-        "issue": 7,
-        "reason": "libarchive has no Deflate64 (zip method 9) decoder. Until issue 7 adds one, tar must fail loudly instead of writing zero-byte files the way Windows' tar does.",
-        "output": "Unsupported ZIP compression method \\(9"
-      }
+      "executables": ["nano.exe"]
     },
     {
       "name": "php",
