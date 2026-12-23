@@ -17,8 +17,8 @@ ARG UBUNTU_IMAGE=ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949
 FROM ${UBUNTU_IMAGE}
 
 # The MXE commit to build (https://github.com/mxe/mxe). A change here rebuilds the whole toolchain.
-#   --build-arg MXE_COMMIT=08676cb8506e11d11c61941cf1a0989eacfb6b68
-ARG MXE_COMMIT=08676cb8506e11d11c61941cf1a0989eacfb6b68
+#   --build-arg MXE_COMMIT=5dc0833c8bfdfffb6c87e2e653636979dd3a888e
+ARG MXE_COMMIT=5dc0833c8bfdfffb6c87e2e653636979dd3a888e
 
 # The MXE packages to build for both targets. cc is MXE's GCC toolchain; the rest are libarchive's
 # dependencies (see docs/adr/0004-libarchive-feature-set.md for why lzo, nettle and pcre are left out).
