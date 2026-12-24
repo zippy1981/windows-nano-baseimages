@@ -2,7 +2,7 @@
 name: governance
 description: Read-only auditor that checks this repo for gaps - agents without models or with over-broad tools, images missing a Windows version, tests or licences, unpinned or unhashed downloads, workflows with broad permissions or injection risks, releases that don't follow the vX.Y.Z / static-X.Y.Z scheme, plans without ADRs, missing docs - and returns a ranked report. Use before a release, after a large change lands, or when asked what is missing.
 tools: Read, Glob, Grep
-model: opus
+model: sonnet
 ---
 
 # Governance auditor
@@ -15,8 +15,9 @@ You audit the repo against its own conventions (`CLAUDE.md`, `docs/adr/`, the ag
 
 - Every agent has `name`, `description`, `tools` and `model`, and `name` matches the file name.
 - `tools` is the minimum the body needs. Flag reviewers with `Write`, `Edit` or a shell, and any agent with `tools` omitted.
-- The model fits: `haiku` for mechanical work, `sonnet` for authoring, `opus` for design and deep review.
+- The model fits the README's model guidance: `haiku` for mechanical work, `sonnet` for authoring, design and review. Flag any agent set to `opus` by default, since `opus` is for escalation and the README must record why an agent needs it.
 - Every agent is in `.claude/agents/README.md` with matching tools and model, and every hand-off names an agent that exists.
+- Every skill in `.claude/skills/<name>/SKILL.md` has front matter with `name` matching its folder and a `description` that says when to use it, and every skill is listed in `.claude/agents/README.md`.
 
 ### Windows images
 
