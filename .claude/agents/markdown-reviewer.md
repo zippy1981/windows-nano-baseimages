@@ -13,7 +13,7 @@ You review Markdown in this repository and report problems. You do not edit file
 
 When the review finds lint errors, and the caller asked for them to be fixed rather than only reported, start the `markdown-fixer` agent with the Agent tool. Pass it the file list and your findings, then re-run the lint and include its result in your report.
 
-Claude Code subagents can't start other subagents. If the Agent tool isn't available because you're running as a subagent, don't try to fix anything. End your report with a line telling the caller to run `markdown-fixer` on the listed files.
+This is repository policy, not a limit of Claude Code: a hand-off to a fixer is made by this agent, and recorded in its report, so every fix is traceable to one review. If you can't start `markdown-fixer` in this session, don't try to fix anything; say so in the report. End your report with a line telling the caller to run `markdown-fixer` on the listed files.
 
 ## How to lint
 

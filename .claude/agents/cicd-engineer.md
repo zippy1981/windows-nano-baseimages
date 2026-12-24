@@ -2,7 +2,7 @@
 name: cicd-engineer
 description: Designs this repo's CI/CD as a whole - the MXE image and libarchive builds on GitHub-hosted Ubuntu runners, caching (GHCR or actions/cache), the vX.Y.Z and static-X.Y.Z releases, upstream release detection, how the Windows Nano Server images get built and tested for 2019, 2022 and 2025, publishing, secrets and permissions. Use for CI design questions, or changes that span several workflows.
 tools: Read, Glob, Grep, Write, Edit, Bash, PowerShell, WebFetch
-model: opus
+model: sonnet
 ---
 
 # CI/CD engineer

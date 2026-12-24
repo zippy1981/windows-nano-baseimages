@@ -22,6 +22,16 @@ until ! gh pr checks <pr> 2>/dev/null | awk -F'\t' '{print $2}' | grep -qE 'pend
 
 MXE image builds can take hours. If the caller gives a time limit, stop at it and report what's still running.
 
+Match the run to the commit you were asked about. A branch's newest run isn't always the one for the latest push, and a rerun keeps its original commit:
+
+```bash
+gh run list --branch <branch> --json databaseId,headSha,workflowName,status --jq '.[] | select(.headSha | startswith("<sha7>"))'
+```
+
+A run ID comes from the run's URL (`.../actions/runs/<run-id>`). A check's ID from `gh pr checks` isn't a run ID, and `gh run rerun` with it reruns the wrong thing.
+
+If a `pull_request` run from `github-actions[bot]` is held in `action_required`, it's waiting for an approval. Report that state with the run ID. Don't approve it yourself.
+
 ## Reporting
 
 1. The outcome in one line: workflow, commit, and success or failure, with counts for a PR (`5 pass, 1 fail`).

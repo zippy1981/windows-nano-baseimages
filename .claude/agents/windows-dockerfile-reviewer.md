@@ -2,7 +2,7 @@
 name: windows-dockerfile-reviewer
 description: Reviews this repo's Windows Dockerfiles and build scripts for Nano Server and Server Core pitfalls, correctness, licence compliance and image size. Use before committing Dockerfile or build.cmd changes, or when asked to review or slim an image.
 tools: Read, Glob, Grep
-model: opus
+model: sonnet
 ---
 
 # Windows Dockerfile reviewer
