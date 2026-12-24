@@ -53,8 +53,8 @@ ENV JQ_VERSION=1.8.2 \
     JQ_SHA256=a6fc67fedaf9128a3309a1e2ebb8b986aeccf70122ee46d2cb4849e423f0c627 \
     JQ_COPYING_SHA256=ad2b4a266b2268939c1446979759706077421cf906a203aa188c6f396e8cfd74
 # Microsoft Edit: https://github.com/microsoft/edit/releases. The zip has no licence file, so LICENSE comes from the same tag.
-ENV EDIT_VERSION=2.0.0 \
-    EDIT_SHA256=97b8f2c667faea8f211af5f9c879602949164911d74d16f540bbe31ad46c14cb \
+ENV EDIT_VERSION=2.1.0 \
+    EDIT_SHA256=2e3b14025766ca920d4cc88525002bcb451b97746a41d652a5fa2868abc35b9a \
     EDIT_LICENSE_SHA256=d25deed12d803f6c973597348627b1939e2d19bbc28fda83c93ea0cde44702da
 # yq: https://github.com/mikefarah/yq/releases. YQ_SHA256 is the SHA-256 column of the release's checksums file (the
 # column checksums_hashes_order names). The release has no licence file, so LICENSE comes from the same tag.
