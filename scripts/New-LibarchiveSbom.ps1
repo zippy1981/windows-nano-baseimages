@@ -8,7 +8,7 @@ binaries themselves carry no package metadata, so a scanner that looks at the .e
 turns the manifest into a CycloneDX 1.6 SBOM whose components carry the CPE names the NVD uses, so Grype (or any
 scanner that reads CycloneDX) can match them against known vulnerabilities.
 
-Build tools that aren't linked into the binaries (binutils), and MXE packages the build didn't link (Expat, unless
+Build tools, and curl's dependencies (brotli, nghttp2, libssh2), that libarchive doesn't link into its binaries (binutils), and MXE packages the build didn't link (Expat, unless
 config.h has HAVE_LIBEXPAT), are left out. The GCC runtime and mingw-w64 are listed
 without a CPE: their NVD entries are compiler and header bugs, not flaws in the runtime code the tools contain.
 
@@ -61,7 +61,7 @@ $cpes = [ordered]@{
     # Microsoft's Deflate64 decoder, built from a pinned tag for patch 0001 (docs/adr/0012). It has no NVD product.
     'inflatelib' = $null
 }
-$buildOnly = @('binutils')
+$buildOnly = @('binutils', 'brotli', 'nghttp2', 'libssh2')
 # Packages MXE builds that libarchive links only when its config.h says so. libarchive is configured without Expat
 # (docs/adr/0004), so it's in the MXE image but not in the binaries.
 $linkedIf = @{ 'expat' = 'HAVE_LIBEXPAT' }
