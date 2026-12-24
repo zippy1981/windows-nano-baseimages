@@ -23,6 +23,7 @@
     { "id": "client-cert-pem", "phase": "after-trust", "group": "tls", "feature": "https", "cmd": "{curl} -sS --cert {assets}\\pki\\client.pem --key {assets}\\pki\\client.key https://mtls.curl.test:10443/", "expect": { "exit": 0, "match": "^mtls ok" } },
     { "id": "tls12", "phase": "after-trust", "group": "tls", "feature": "https", "cmd": "{curl} -sS --tlsv1.2 --tls-max 1.2 -o NUL -w \"%{http_code}\" {S}/hello", "expect": { "exit": 0, "match": "^200" } },
     { "id": "tls13", "phase": "after-trust", "group": "tls", "feature": "https", "cmd": "{curl} -sS --tlsv1.3 -o NUL -w \"%{http_code}\" {S}/hello", "expect": { "exit": 0, "match": "^200" } },
+    { "id": "tls13-verbose", "phase": "after-trust", "group": "tls", "feature": "https", "cmd": "{curl} -sS -v --tlsv1.3 -o NUL {S}/hello 2>&1", "expect": { "exit": 0, "match": "(?i)schannel" } },
     { "id": "verbose-tls", "phase": "after-trust", "group": "tls", "feature": "https", "cmd": "{curl} -sS -v -o NUL {S}/hello 2>&1", "expect": { "exit": 0, "match": "(?i)schannel|ALPN" } },
 
     { "id": "http10", "phase": "after-trust", "group": "http", "feature": "http", "cmd": "{curl} -sS --http1.0 {H}/hello", "expect": { "exit": 0, "match": "^hello HTTP/1\\.0" } },
