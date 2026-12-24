@@ -7,7 +7,6 @@
     { "id": "client-cert-p12", "windows": ["2019", "2022", "2025"], "reason": "Schannel can't use a PFX client certificate inside a Nano Server container as ContainerUser (SEC_E_UNKNOWN_CREDENTIALS); the inbox curl fails the same way (issue 11 sub-issue)" },
     { "id": "client-cert-p12-openssl", "windows": ["2019", "2022", "2025"], "reason": "As client-cert-p12, with an OpenSSL-made PFX (SEC_E_INTERNAL_ERROR, the LSA can't be contacted)" },
     { "id": "client-cert-pem", "windows": ["2019", "2022", "2025"], "reason": "Schannel takes client certificates from PFX files or the certificate store, not PEM (0x80092002)" },
-    { "id": "http3", "windows": ["2019", "2022", "2025"], "reason": "HTTP/3 isn't built: curl's QUIC support doesn't work with Schannel (docs/curl-build.md)" },
-    { "id": "tls13", "windows": ["2019"], "reason": "Schannel on Windows Server 2019 has no TLS 1.3" }
+    { "id": "http3", "windows": ["2019", "2022", "2025"], "reason": "HTTP/3 isn't built: curl's QUIC support doesn't work with Schannel (docs/curl-build.md)" }
   ]
 }
