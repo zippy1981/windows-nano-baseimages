@@ -3,6 +3,8 @@
   "redistributables": [
     { "name": "vcruntime140.dll" },
     { "name": "vcruntime140_1.dll" },
-    { "name": "msvcp140.dll" }
+    { "name": "msvcp140.dll" },
+    { "name": "msvcp140_1.dll" },
+    { "name": "msvcp140_2.dll" }
   ]
 }
