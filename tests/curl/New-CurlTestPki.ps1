@@ -28,6 +28,7 @@
     ./tests/curl/New-CurlTestPki.ps1 -OutputDirectory $env:TEMP/curl-pki
 #>
 [CmdletBinding()]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'PfxPassword', Justification = 'A throwaway password for the test client PFX, which is written to a disposable test directory')]
 param(
     [Parameter(Mandatory)]
     [string] $OutputDirectory,
@@ -45,7 +46,7 @@ $hash = [System.Security.Cryptography.HashAlgorithmName]::SHA256
 $padding = [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
 $now = [DateTimeOffset]::UtcNow.AddMinutes(-10)
 
-function New-Ca {
+function Get-TestCa {
     param([string] $Name)
     $key = [System.Security.Cryptography.RSA]::Create(2048)
     $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new("CN=$Name, O=windows-nano-baseimages tests", $key, $hash, $padding)
@@ -56,7 +57,7 @@ function New-Ca {
     $req.CreateSelfSigned($now, $now.AddDays(30))
 }
 
-function New-Leaf {
+function Get-TestLeaf {
     param(
         [System.Security.Cryptography.X509Certificates.X509Certificate2] $Issuer,
         [string] $Name,
@@ -96,15 +97,15 @@ $serverNames = @('server.curl.test', 'proxy.curl.test', 'mtls.curl.test', 'xn--b
 $clientAuth = '1.3.6.1.5.5.7.3.2'
 $serverAuth = '1.3.6.1.5.5.7.3.1'
 
-$ca = New-Ca -Name 'curl probe test CA'
-$untrustedCa = New-Ca -Name 'curl probe untrusted CA'
+$ca = Get-TestCa -Name 'curl probe test CA'
+$untrustedCa = Get-TestCa -Name 'curl probe untrusted CA'
 Write-Pem $ca 'ca'
 [IO.File]::WriteAllBytes((Join-Path $out 'ca.cer'), $ca.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
 Write-Pem $untrustedCa 'untrusted-ca'
 
-Write-Pem (New-Leaf -Issuer $ca -Name 'server.curl.test' -DnsNames $serverNames -Eku $serverAuth) 'server'
-Write-Pem (New-Leaf -Issuer $untrustedCa -Name 'server.curl.test' -DnsNames $serverNames -Eku $serverAuth) 'untrusted'
-$client = New-Leaf -Issuer $ca -Name 'curl probe client' -Eku $clientAuth
+Write-Pem (Get-TestLeaf -Issuer $ca -Name 'server.curl.test' -DnsNames $serverNames -Eku $serverAuth) 'server'
+Write-Pem (Get-TestLeaf -Issuer $untrustedCa -Name 'server.curl.test' -DnsNames $serverNames -Eku $serverAuth) 'untrusted'
+$client = Get-TestLeaf -Issuer $ca -Name 'curl probe client' -Eku $clientAuth
 Write-Pem $client 'client'
 [IO.File]::WriteAllBytes((Join-Path $out 'client.p12'),
     # 3DES and SHA-1, the PKCS#12 encryption every Windows version can import (ltsc2019 included)
