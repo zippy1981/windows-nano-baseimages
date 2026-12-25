@@ -33,6 +33,8 @@ Nano Server doesn't ship the Visual C++ runtime and can't run its installer, so 
 | `vcruntime140.dll` | 14.51.36247.0 |
 | `vcruntime140_1.dll` | 14.51.36247.0 |
 | `msvcp140.dll` | 14.51.36247.0 |
+| `msvcp140_1.dll` | 14.51.36247.0 |
+| `msvcp140_2.dll` | 14.51.36247.0 |
 
 They come from the Microsoft Visual C++ v14 Redistributable (x64) 14.51.36247.0, which a Server Core build stage downloads from a pinned URL, checks against Microsoft's SHA-256 and installs. Only the DLLs in [redistributables.json](images/nanoserver-base/redistributables.json) are copied out, and each one must pass these checks first, or the build fails:
 

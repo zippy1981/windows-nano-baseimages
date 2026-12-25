@@ -16,7 +16,7 @@ RUN curl -fsSL -o go.zip https://go.dev/dl/go1.27.3.windows-amd64.zip && tar -xf
 | `yq` | 4.54.3 | [mikefarah/yq](https://github.com/mikefarah/yq/releases) | MIT |
 | `edit` | 2.0.0 | [microsoft/edit](https://github.com/microsoft/edit/releases) | MIT |
 | `curl` | Windows' own | `C:\Windows\System32\curl.exe`, which uses Schannel and the Windows certificate store ([ADR 0007](../../docs/adr/0007-curl-is-the-windows-curl-with-schannel.md)) | Shipped with Windows |
-| `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll` in `C:\Windows\System32` | 14.51.36247.0 | Microsoft Visual C++ v14 Redistributable (x64), checked as described in [the README](../../README.md#visual-c-runtime-dlls) | Microsoft's redistributable code; see `C:\tools\licenses\vcredist\NOTICE.txt` |
+| `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`, `msvcp140_1.dll`, `msvcp140_2.dll` in `C:\Windows\System32` | 14.51.36247.0 | Microsoft Visual C++ v14 Redistributable (x64), checked as described in [the README](../../README.md#visual-c-runtime-dlls) | Microsoft's redistributable code; see `C:\tools\licenses\vcredist\NOTICE.txt` |
 | `pwsh` (`-pwsh` tags only) | 7.6.9 | [PowerShell/PowerShell](https://github.com/PowerShell/PowerShell/releases) | MIT, in `C:\Program Files\PowerShell\7` |
 
 The image adds about 50 MB to Nano Server (318 MB for ltsc2019, 357 MB for ltsc2022, 540 MB for ltsc2025); yq is about 16 MB of that. The `-pwsh` tags add about 260 MB more.

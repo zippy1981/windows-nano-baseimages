@@ -88,8 +88,13 @@ Describe 'Get-RedistributableProblem' -Skip:(-not $canCheckMetadata) {
         $dir = New-Item -ItemType Directory -Path (Join-Path $work "tampered-$([guid]::NewGuid().ToString('n'))")
         $copy = Join-Path $dir $Name
         $bytes = [IO.File]::ReadAllBytes($path)
-        # A byte in the middle of the code, well past the headers and before the signature at the end
-        $bytes[[int]($bytes.Length / 2)] = $bytes[[int]($bytes.Length / 2)] -bxor 0xFF
+        # A byte in the middle of the signed part. The signature at the end is most of a small DLL such as
+        # msvcp140_1.dll, and changing its padding doesn't change the hash, so find where it starts: the security
+        # entry of the data directories, 144 bytes into the PE32+ optional header.
+        $optionalHeader = [BitConverter]::ToInt32($bytes, 0x3C) + 24
+        $signatureStart = [BitConverter]::ToInt32($bytes, $optionalHeader + 144)
+        $middle = [int]($signatureStart / 2)
+        $bytes[$middle] = $bytes[$middle] -bxor 0xFF
         [IO.File]::WriteAllBytes($copy, $bytes)
         (@(Get-RedistributableProblem -Path $copy) -join "`n") | Should -Match 'Authenticode signature is HashMismatch'
     }
