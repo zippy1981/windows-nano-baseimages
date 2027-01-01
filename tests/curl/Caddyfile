@@ -1,0 +1,90 @@
+# The controlled test server for tests/curl/Invoke-CurlProbe.ps1 (issue 11). It runs Caddy in its own Nano
+# Server container, on the default nat network, with the throwaway PKI from New-CurlTestPki.ps1 in C:/srv/pki
+# and the files from tests/curl/www in C:/srv/www. Nothing here is published or reachable from outside the host.
+#
+#   :8080   plain HTTP (HTTP/1.1, and h2c for --http2-prior-knowledge)
+#   :8443   HTTPS with a certificate from the test CA (HTTP/1.1, HTTP/2, HTTP/3 on UDP 8443)
+#   :9443   HTTPS with a certificate from a CA that is never trusted
+#   :10443  HTTPS that requires a client certificate from the test CA
+#   :3128   an "HTTP proxy" that answers every request itself and says what it received
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		protocols h1 h2 h2c h3
+	}
+}
+
+(routes) {
+	handle /hello {
+		respond "hello {http.request.proto}"
+	}
+	handle /redirect {
+		redir * /hello 302
+	}
+	handle /headers {
+		respond "ua=[{http.request.header.User-Agent}] ae=[{http.request.header.Accept-Encoding}] ct=[{http.request.header.Content-Type}] auth=[{http.request.header.Authorization}] cookie=[{http.request.header.Cookie}] range=[{http.request.header.Range}]"
+	}
+	handle /auth {
+		# user probe, password probe-pass (a test-only credential)
+		basic_auth {
+			probe $2a$14$FSBzrLHW3vqBaSlSP5Oxt.Xi8v5CCWZMz/oK9OszUMGCcI70bwoIa
+		}
+		respond "authorized {http.auth.user.id}"
+	}
+	handle /cookie/set {
+		header Set-Cookie "probe=yum; Path=/"
+		respond "set"
+	}
+	handle /cookie/echo {
+		respond "cookie=[{http.request.header.Cookie}]"
+	}
+	handle /upload {
+		respond "uploaded {http.request.method} length=[{http.request.header.Content-Length}] ct=[{http.request.header.Content-Type}]"
+	}
+	handle /hsts {
+		header Strict-Transport-Security "max-age=3600"
+		respond "hsts"
+	}
+	handle_path /compressed/* {
+		root * C:/srv/www
+		encode zstd gzip
+		file_server
+	}
+	handle_path /files/* {
+		root * C:/srv/www
+		file_server
+	}
+	handle {
+		respond "root {http.request.uri}"
+	}
+}
+
+http://:8080 {
+	import routes
+}
+
+https://:8443 {
+	tls C:/srv/pki/server.pem C:/srv/pki/server.key
+	import routes
+}
+
+https://:9443 {
+	tls C:/srv/pki/untrusted.pem C:/srv/pki/untrusted.key
+	respond "untrusted"
+}
+
+https://:10443 {
+	tls C:/srv/pki/server.pem C:/srv/pki/server.key {
+		client_auth {
+			mode require_and_verify
+			trust_pool file C:/srv/pki/ca.pem
+		}
+	}
+	respond "mtls ok {http.request.tls.client.subject}"
+}
+
+http://:3128 {
+	respond "proxy saw host=[{http.request.host}] uri=[{http.request.uri}] proxy-auth=[{http.request.header.Proxy-Authorization}]"
+}

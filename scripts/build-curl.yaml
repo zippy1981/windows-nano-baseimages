@@ -1,0 +1,85 @@
+# build-curl.yaml: what scripts/build-curl.sh builds (issue 11). Every curl release uses these settings. The script
+# reads this file with yq (mikefarah/yq v4, in the mxe-libarchive image).
+#
+# The feature set comes from the measured baseline of the three inbox curl.exe binaries
+# (docs/curl-baseline.md): it keeps the union of what they have, and adds HTTP/2, brotli, zstd and SCP/SFTP. What's
+# left out, and why, is in docs/curl-build.md. A change here changes the build: the push trigger in
+# .github/workflows/build-curl.yml covers it.
+#
+# Each entry under cmake is passed to CMake as -D<name>=<value>, in the order written here. Quote values, so YAML
+# never turns ON or OFF into a boolean.
+
+# The MXE packages the build links (besides the toolchain). Each must be in mxe/Dockerfile's MXE_PACKAGES; their
+# licences are copied from the image's /opt/mxe/licenses.
+mxe_packages: [zlib, brotli, zstd, nghttp2, libssh2]
+
+# What curl -V must report. The build fails if a protocol or feature is missing, or the TLS backend isn't Schannel.
+# smb and smbs, which only the ltsc2019 inbox build has, are gone: curl removed SMB in 8.23.0.
+expected:
+  tls: Schannel
+  protocols: [dict, file, ftp, ftps, gopher, gophers, http, https, imap, imaps, ipfs, ipns, ldap, ldaps, mqtt,
+              mqtts, pop3, pop3s, rtsp, scp, sftp, smtp, smtps, telnet, tftp, ws, wss]
+  features: [alt-svc, AsynchDNS, brotli, HSTS, HTTP2, HTTPS-proxy, IDN, IPv6, Kerberos, Largefile, libz, NTLM,
+             SPNEGO, SSL, SSPI, threadsafe, Unicode, UnixSockets, zstd]
+
+cmake:
+  CMAKE_BUILD_TYPE: "Release"
+  # The MXE toolchain then calls the real compilers in usr/bin, not ccache wrappers.
+  MXE_USE_CCACHE: "OFF"
+  # One self-contained curl.exe: static libcurl, and libgcc and winpthreads linked in.
+  BUILD_SHARED_LIBS: "OFF"
+  BUILD_STATIC_LIBS: "ON"
+  BUILD_STATIC_CURL: "ON"
+  BUILD_CURL_EXE: "ON"
+  CMAKE_EXE_LINKER_FLAGS: "-static"
+  # The static libssh2 (WinCNG) needs bcrypt after it on the link line; the standard libraries come last, so they
+  # resolve what the static archives leave open (as in build-libarchive.yaml).
+  # MXE's nghttp2 is static, so its headers must not declare DLL imports (__imp_nghttp2_*).
+  CMAKE_C_FLAGS: "-DNGHTTP2_STATICLIB"
+  CMAKE_C_STANDARD_LIBRARIES: "-lbcrypt -lcrypt32 -lsecur32 -lws2_32 -liphlpapi -lnormaliz -lwldap32 -ladvapi32 -lkernel32"
+  BUILD_TESTING: "OFF"
+  BUILD_EXAMPLES: "OFF"
+  BUILD_LIBCURL_DOCS: "OFF"
+  BUILD_MISC_DOCS: "OFF"
+  # curl --manual works, as it does in the ltsc2019 inbox build.
+  ENABLE_CURL_MANUAL: "ON"
+  # TLS: Schannel only, with the Windows certificate store. No CA bundle is built in, so trust is the store's.
+  CURL_USE_SCHANNEL: "ON"
+  CURL_USE_OPENSSL: "OFF"
+  CURL_USE_GNUTLS: "OFF"
+  CURL_USE_MBEDTLS: "OFF"
+  CURL_USE_WOLFSSL: "OFF"
+  CURL_USE_RUSTLS: "OFF"
+  CURL_CA_BUNDLE: "none"
+  CURL_CA_PATH: "none"
+  CURL_CA_FALLBACK: "OFF"
+  # Windows authentication through SSPI: Kerberos and SPNEGO, as in every inbox build, and NTLM, as in ltsc2019's.
+  # curl 8.20.0 made NTLM opt-in, which is why the ltsc2022 and ltsc2025 builds lack it. No GSS-API library.
+  CURL_WINDOWS_SSPI: "ON"
+  CURL_USE_GSSAPI: "OFF"
+  CURL_ENABLE_NTLM: "ON"
+  # Unicode Windows APIs (the Unicode feature), as in the inbox builds: non-ASCII paths and arguments work.
+  ENABLE_UNICODE: "ON"
+  # Windows' own IDN (WinIDN) and LDAP (WinLDAP), as in the inbox builds: no libidn2 or OpenLDAP to ship.
+  USE_WIN32_IDN: "ON"
+  USE_LIBIDN2: "OFF"
+  USE_WIN32_LDAP: "ON"
+  CURL_DISABLE_LDAP: "OFF"
+  CURL_DISABLE_LDAPS: "OFF"
+  # Content encodings: the inbox builds have zlib only.
+  CURL_ZLIB: "ON"
+  CURL_BROTLI: "ON"
+  CURL_ZSTD: "ON"
+  # HTTP/2 through nghttp2. HTTP/3 needs ngtcp2 or quiche with a TLS library curl's QUIC code supports, and
+  # Schannel isn't one, so it stays off (docs/curl-build.md).
+  USE_NGHTTP2: "ON"
+  USE_NGTCP2: "OFF"
+  USE_QUICHE: "OFF"
+  # SCP and SFTP through libssh2, which MXE builds with Windows CNG crypto (no OpenSSL).
+  CURL_USE_LIBSSH2: "ON"
+  CURL_USE_LIBSSH: "OFF"
+  # libpsl would pull glib and libidn2 into the build; none of the inbox builds has it.
+  CURL_USE_LIBPSL: "OFF"
+  ENABLE_IPV6: "ON"
+  ENABLE_THREADED_RESOLVER: "ON"
+  ENABLE_UNIX_SOCKETS: "ON"

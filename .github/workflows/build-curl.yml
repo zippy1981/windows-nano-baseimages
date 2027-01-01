@@ -1,0 +1,282 @@
+# Builds a curl release for 64-bit Windows with MXE and Schannel, tests it on Nano Server ltsc2019, ltsc2022 and
+# ltsc2025, and publishes it (issue 11).
+#
+# Run by hand with a version X.Y.Z. On the default branch that publishes the release curl-X.Y.Z with
+#   curl-X.Y.Z-windows-x64-schannel-static.zip, curl-X.Y.Z-windows-x64-schannel-manifest.json and SHA256SUMS.
+# An existing release gets its assets replaced, never duplicated.
+#
+# A push that changes the build (the build script and its YAML, the key, the probes or this workflow) runs a test
+# build of TEST_VERSION with the same build and tests, and publishes nothing.
+#
+# Like build-libarchive.yml, this never builds MXE: it pulls ghcr.io/<owner>/mxe-libarchive:tree-<git tree hash of
+# mxe/> (docs/adr/0011). The probes run on this repo's self-hosted Windows runners (ADR 0008), because hosted
+# runners can't run ltsc2019 containers. Nothing here runs on a pull request, so no fork's code reaches them.
+name: Build curl
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch'
+      && format('Build curl {0}', inputs.version)
+      || format('Test build of curl ({0})', github.ref_name) }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The upstream curl release to build, X.Y.Z (no leading v).
+        required: true
+        type: string
+      mxe_image_commit:
+        description: >-
+          Optional. Build with the MXE image made from this commit of this repo (sha-<commit>) instead of the one
+          for this checkout's mxe/ (tree-<hash>).
+        required: false
+        type: string
+        default: ''
+  push:
+    paths:
+      - keys/curl-release-keys.asc
+      - scripts/build-curl.sh
+      - scripts/build-curl.yaml
+      - scripts/mxe-image-tag.sh
+      - mxe/**
+      - tests/curl/**
+      - .github/workflows/build-curl.yml
+
+permissions: {}
+
+env:
+  # The version test builds on push use.
+  TEST_VERSION: 8.23.0
+
+concurrency:
+  group: >-
+    build-curl-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      publish: ${{ steps.check.outputs.publish }}
+      image: ${{ steps.image.outputs.image }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ inputs.mxe_image_commit != '' && '0' || '1' }}
+
+      - name: Validate the version
+        id: check
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
+        run: |
+          version=${INPUT_VERSION:-${TEST_VERSION}}
+          if [[ ! ${version} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version must be X.Y.Z with no leading v, got '${version}'"
+            exit 1
+          fi
+          publish=false
+          if [[ ${EVENT} == workflow_dispatch && ${REF} == "${DEFAULT_REF}" ]]; then
+            publish=true
+          elif [[ ${EVENT} == workflow_dispatch ]]; then
+            echo "::notice::${REF} is not the default branch, so nothing will be published."
+          fi
+          echo "version=${version}" >>"${GITHUB_OUTPUT}"
+          echo "publish=${publish}" >>"${GITHUB_OUTPUT}"
+          echo "curl ${version}; publish: ${publish}" >>"${GITHUB_STEP_SUMMARY}"
+
+      - name: Choose the MXE image
+        id: image
+        env:
+          PIN: ${{ inputs.mxe_image_commit }}
+        run: |
+          image=$(scripts/mxe-image-tag.sh "${PIN}")
+          echo "image=${image}" >>"${GITHUB_OUTPUT}"
+          echo "MXE image: ${image}${PIN:+ (pinned by mxe_image_commit=${PIN})}" >>"${GITHUB_STEP_SUMMARY}"
+
+  build:
+    needs: [version]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      IMAGE: ${{ needs.version.outputs.image }}
+    outputs:
+      image_digest: ${{ steps.pull.outputs.digest }}
+      image_revision: ${{ steps.pull.outputs.revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Pull the MXE image
+        id: pull
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "${GHCR_TOKEN}" | docker login ghcr.io --username "${ACTOR}" --password-stdin
+          if ! docker pull --quiet "${IMAGE}"; then
+            echo "::error::Could not pull ${IMAGE}. Run the 'MXE image' workflow (mxe-image.yml) to build it for this branch's mxe/ (about an hour), or pin one with mxe_image_commit."
+            exit 1
+          fi
+          docker logout ghcr.io
+          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "${IMAGE}")
+          revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "${IMAGE}")
+          echo "digest=${digest}" >>"${GITHUB_OUTPUT}"
+          echo "revision=${revision}" >>"${GITHUB_OUTPUT}"
+          echo "MXE image ${IMAGE}: ${digest}, built from ${revision:-an unknown commit}" >>"${GITHUB_STEP_SUMMARY}"
+
+      - name: Build curl ${{ env.VERSION }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            --volume "${GITHUB_WORKSPACE}:/work:z" \
+            "${IMAGE}" scripts/build-curl.sh "${VERSION}" out-curl
+          {
+            echo '```text'
+            cat "out-curl/work/curl-${VERSION}-windows-x64-schannel-static/MANIFEST.txt"
+            echo '```'
+          } >>"${GITHUB_STEP_SUMMARY}"
+
+      - name: Check the package
+        run: |
+          for f in "curl-${VERSION}-windows-x64-schannel-static.zip" "curl-${VERSION}-windows-x64-schannel-manifest.json"; do
+            test -s "out-curl/${f}" || { echo "::error::out-curl/${f} is missing"; exit 1; }
+          done
+          (cd out-curl && sha256sum --check SHA256SUMS)
+          unzip -l "out-curl/curl-${VERSION}-windows-x64-schannel-static.zip"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: curl-${{ env.VERSION }}
+          path: |
+            out-curl/*.zip
+            out-curl/*.json
+            out-curl/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the build logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: curl-${{ env.VERSION }}-logs
+          path: |
+            out-curl/work/*.log
+            out-curl/work/objdump.txt
+          if-no-files-found: ignore
+
+  probe:
+    needs: [version, build]
+    runs-on: [self-hosted, windows, nanoserver, docker]
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        windows-version: ['2019', '2022', '2025']
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      WINDOWS_VERSION: ${{ matrix.windows-version }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: curl-${{ env.VERSION }}
+          path: out-curl
+
+      # Every probe in tests/curl/probes.json must pass as ContainerUser, apart from tests/curl/known-failures.json
+      - name: Probe curl ${{ env.VERSION }} on ltsc${{ matrix.windows-version }}
+        run: |
+          Expand-Archive "out-curl/curl-${env:VERSION}-windows-x64-schannel-static.zip" -DestinationPath out-curl/unpacked
+          $exe = "out-curl/unpacked/curl-${env:VERSION}-windows-x64-schannel-static/curl.exe"
+          ./tests/curl/Invoke-CurlProbe.ps1 -WindowsVersion $env:WINDOWS_VERSION -Candidate $exe -Strict `
+            -OutputDirectory "probe-results/ltsc$env:WINDOWS_VERSION"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: curl-${{ env.VERSION }}-probe-ltsc${{ matrix.windows-version }}
+          path: probe-results
+          if-no-files-found: ignore
+
+  release:
+    needs: [version, build, probe]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TARGET: ${{ github.sha }}
+      IMAGE_DIGEST: ${{ needs.build.outputs.image_digest }}
+      IMAGE_REVISION: ${{ needs.build.outputs.image_revision }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: curl-${{ env.VERSION }}
+          path: out-curl
+
+      - name: Write the release notes
+        run: |
+          m="out-curl/curl-${VERSION}-windows-x64-schannel-manifest.json"
+          jq -e --arg v "${VERSION}" '.curl_version == $v' "${m}" >/dev/null \
+            || { echo "::error::the manifest is for $(jq -r .curl_version "${m}"), not ${VERSION}"; exit 1; }
+          deps=$(jq -r '.dependencies | to_entries | sort_by(.key) | map("\(.key) \(.value)") | join(", ")' "${m}")
+          sums=$(cd out-curl && cat SHA256SUMS)
+          cat >notes.md <<EOF
+          curl ${VERSION} ($(jq -r .source.url "${m}"), SHA-256 $(jq -r .source.sha256 "${m}"), signed by $(jq -r .source.signed_by "${m}")), cross-compiled for 64-bit Windows with MXE $(jq -r .toolchain.mxe_commit "${m}") and GCC $(jq -r .toolchain.gcc "${m}"). One static curl.exe with Schannel and the Windows certificate store.
+
+          Protocols: $(jq -r '.protocols | join(" ")' "${m}")
+
+          Features: $(jq -r '.features | join(" ")' "${m}")
+
+          Built with: ${deps}. The zip has manifest.json, MANIFEST.txt and a licenses/ folder. No component is copyleft for this binary.
+
+          Tested as ContainerUser on Nano Server ltsc2019, ltsc2022 and ltsc2025 against tests/curl/probes.json (docs/curl-build.md).
+
+          Build image: ${IMAGE_DIGEST}${IMAGE_REVISION:+, made from ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${IMAGE_REVISION}}. Built from ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${TARGET} by ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}.
+
+          \`\`\`text
+          ${sums}
+          \`\`\`
+          EOF
+
+      - name: Publish curl-${{ env.VERSION }}
+        run: |
+          tag="curl-${VERSION}"
+          files=("out-curl/curl-${VERSION}-windows-x64-schannel-static.zip" "out-curl/curl-${VERSION}-windows-x64-schannel-manifest.json" out-curl/SHA256SUMS)
+          for f in "${files[@]}"; do test -s "${f}" || { echo "::error::${f} is missing"; exit 1; }; done
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            echo "Updating the existing release ${tag}"
+            gh release upload "${tag}" "${files[@]}" --clobber
+            gh release edit "${tag}" --title "curl ${VERSION} for Windows x64 (Schannel)" --notes-file notes.md
+          else
+            echo "Creating the release ${tag}"
+            # --latest=false: the libarchive releases stay the repo's latest
+            gh release create "${tag}" "${files[@]}" --target "${TARGET}" --latest=false --title "curl ${VERSION} for Windows x64 (Schannel)" --notes-file notes.md
+          fi
+          gh release view "${tag}" --json url,assets --jq '"\(.url)\n" + ([.assets[].name] | join("\n"))' | tee -a "${GITHUB_STEP_SUMMARY}"
