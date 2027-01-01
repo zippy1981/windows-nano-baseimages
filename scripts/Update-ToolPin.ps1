@@ -211,6 +211,7 @@ foreach ($name in $Tool) {
         gh workflow run nanoserver-base.yml --repo $repo --ref $branch
     }
     gh workflow run markdown-lint.yml --repo $repo --ref $branch
+    gh workflow run adr-governance.yml --repo $repo --ref $branch
     $opened += $branch
     git -C $repoRoot switch --detach origin/main
 }
