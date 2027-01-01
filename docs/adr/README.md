@@ -21,3 +21,4 @@ Add a decision as the next numbered `NNNN-title.md` file in this folder, in the 
 | 0015 | [Build one PowerShell image per PowerShell release line](0015-build-one-pwsh-image-per-powershell-release-line.md) | Accepted | 2026-12-11 |
 | 0016 | [Drop libxml2 from libarchive](0016-drop-libxml2-from-libarchive.md) | Accepted | 2026-12-23 |
 | 0017 | [The shared adr-governance action checks the ADRs](0017-the-shared-adr-governance-action-checks-adrs.md) | Accepted | 2027-01-01 |
+| 9999 | [Throwaway proof](9999-throwaway-proof.md) | Proposed | 2027-01-01 |
