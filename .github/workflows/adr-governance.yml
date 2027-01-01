@@ -1,0 +1,26 @@
+# The shared ADR check (https://github.com/kothar-hq/adr-governance). It validates only when docs/adr or this file changed,
+# and passes at once otherwise. Don't add a paths filter: a required check that never starts blocks the merge.
+name: ADR governance
+
+on:
+  pull_request:
+    # edited: a stacked pull request gets the rules for main when its base changes to main
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  adr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: kothar-hq/adr-governance@5a9aca500eef4f4083820aa7f82878624e803265 # v1.0.0
+        with:
+          format: numbered

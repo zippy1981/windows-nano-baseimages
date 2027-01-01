@@ -1,6 +1,6 @@
 # 0003. libarchive release scheme
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-06
 - Deciders: zippy1981
 - Related: [issue #1](https://github.com/zippy1981/windows-nano-baseimages/issues/1), `.github/workflows/build-libarchive.yml`, `scripts/trigger-latest-release.sh`

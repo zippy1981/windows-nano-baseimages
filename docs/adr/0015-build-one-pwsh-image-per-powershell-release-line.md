@@ -1,6 +1,6 @@
 # 0015. Build one PowerShell image per PowerShell release line
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-11
 - Deciders: zippy1981
 - Related: [ADR 0008](0008-images-build-on-self-hosted-runners-and-publish-from-main.md), [images/nanoserver-base-pwsh](../../images/nanoserver-base-pwsh/Dockerfile), [PowerShell/PowerShell#28635](https://github.com/PowerShell/PowerShell/issues/28635)

@@ -1,6 +1,6 @@
 # 0012. Carry patches on libarchive releases
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-10
 - Deciders: zippy1981
 - Related: [issue #7](https://github.com/zippy1981/windows-nano-baseimages/issues/7), [issue #8](https://github.com/zippy1981/windows-nano-baseimages/issues/8), [0003](0003-libarchive-release-scheme.md), [0004](0004-libarchive-feature-set.md), `scripts/build-libarchive.yaml`, `patches/libarchive/`
