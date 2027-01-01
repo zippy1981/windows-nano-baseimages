@@ -1,6 +1,6 @@
 # 0010. Route container work by probed host capabilities
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-10
 - Deciders: zippy1981
 - Related: [host-capabilities skill](../../.claude/skills/host-capabilities/SKILL.md), [scripts/Get-HostCapabilities.ps1](../../scripts/Get-HostCapabilities.ps1), [scripts/host-capabilities.sh](../../scripts/host-capabilities.sh), [ADR 0002](0002-build-mxe-on-hosted-runners-and-cache-in-ghcr.md), [ADR 0008](0008-images-build-on-self-hosted-runners-and-publish-from-main.md)

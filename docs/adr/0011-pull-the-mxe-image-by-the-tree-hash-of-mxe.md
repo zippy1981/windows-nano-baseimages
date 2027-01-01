@@ -1,6 +1,6 @@
 # 0011. Pull the MXE image by the tree hash of mxe/
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-10
 - Deciders: zippy1981
 - Supersedes: the default image `build-libarchive.yml` pulls (`:latest`) in [0005](0005-build-the-mxe-image-on-its-own-schedule.md)
