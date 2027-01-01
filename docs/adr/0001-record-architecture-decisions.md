@@ -11,6 +11,8 @@ This repo makes choices that are hard to reverse: how tools are built, how relea
 
 ## Decision
 
+This sentence rewrites an accepted decision.
+
 We will record each significant decision as a numbered MADR-style file in `docs/adr/`, indexed in `docs/adr/README.md`.
 
 ## Consequences
