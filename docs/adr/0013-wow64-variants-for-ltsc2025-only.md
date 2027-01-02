@@ -1,6 +1,6 @@
 # 0013. WoW64 variants for ltsc2025 only, from the WOWSupport Feature on Demand
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-09
 - Deciders: zippy1981
 - Related: [images/nanoserver-base-wow64](../../images/nanoserver-base-wow64/README.md), [ADR 0008](0008-images-build-on-self-hosted-runners-and-publish-from-main.md)

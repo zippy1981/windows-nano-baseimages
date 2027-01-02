@@ -1,6 +1,6 @@
 # 0009. The Visual C++ runtime is copied into System32 from the redistributable
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-08
 - Deciders: zippy1981
 - Related: [#14](https://github.com/zippy1981/windows-nano-baseimages/issues/14), [zippy1981/windows-nano-demos#71](https://github.com/zippy1981/windows-nano-demos/issues/71), [0006](0006-tools-take-precedence-over-system32-through-the-machine-path.md)

@@ -1,6 +1,6 @@
 # 0014. Scan the source, the binaries and the images
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-08
 - Deciders: zippy1981
 - Related: [0003](0003-libarchive-release-scheme.md), [0008](0008-images-build-on-self-hosted-runners-and-publish-from-main.md), [0012](0012-carry-patches-on-libarchive-releases.md), [0013](0013-wow64-variants-for-ltsc2025-only.md), [SECURITY.md](../../SECURITY.md)
