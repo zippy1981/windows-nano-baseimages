@@ -242,7 +242,11 @@ jobs:
           $derived = @(docker image ls --filter "label=com.zippy1981.smoke-parent=$env:IMAGE" --format '{{.Repository}}:{{.Tag}}' | Where-Object { $_ })
           $failed = @()
           foreach ($image in $derived + $images + ($images | ForEach-Object { "$_-labelled" })) {
-            docker ps -a --filter "ancestor=$image" -q | ForEach-Object { docker rm -f $_ }
+            # Only containers started from this tag: 'ancestor' also matches containers of images built on top of it,
+            # such as another job's smoke test on the same cached layers
+            docker ps -a --filter "ancestor=$image" -q |
+              Where-Object { (docker inspect $_ --format '{{.Config.Image}}') -eq $image } |
+              ForEach-Object { docker rm -f $_ }
             if (-not (docker image ls -q $image)) { continue }
             # --no-prune keeps the untagged parent layers, which are the build cache for the next run on this daemon
             docker rmi -f --no-prune $image

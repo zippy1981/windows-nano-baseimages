@@ -1,6 +1,7 @@
 # 0005. Build the MXE image on its own schedule
 
-- Status: Proposed
+- Status: Accepted
+- Amended by: [0011](0011-pull-the-mxe-image-by-the-tree-hash-of-mxe.md), as to the image that libarchive builds pull
 - Date: 2026-11-06
 - Deciders: zippy1981
 - Supersedes: the image tagging and the `build-libarchive.yml` → `mxe-image.yml` call in [0002](0002-build-mxe-on-hosted-runners-and-cache-in-ghcr.md)
